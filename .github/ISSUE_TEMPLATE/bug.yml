@@ -1,0 +1,27 @@
+name: Bug report / Relatar erro
+description: Something is wrong or a number looks off. English or Portuguese.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A screenshot helps. Do not attach your whole save.
+    validations: { required: true }
+  - type: input
+    id: fm
+    attributes:
+      label: FM version and your league
+      placeholder: 27.2.1, Brazil Série C
+    validations: { required: true }
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      placeholder: MacBook Pro M3, macOS 27.2
+  - type: textarea
+    id: log
+    attributes:
+      label: Error message or log
+      description: The server log is at /tmp/fm27_moneyball_server.log. Remove personal details before pasting.
+      render: text

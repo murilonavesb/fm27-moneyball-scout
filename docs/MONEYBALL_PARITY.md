@@ -1,6 +1,6 @@
 # Moneyball 5.8.3 feature audit
 
-The [control guide](README.md#web-app-features-in-fm27) shows where to find each action. This audit covers the scouting workflows in `scouting/app/index.html`, `app.js` and `modules/`. The standalone app remains available. The table combines earlier in-game checks with automated tests. The [5.8.3 retest](PERFORMANCE.md) covered the scan, Continue, background updates, Squad and the league menu.
+The [control guide](in-game-plugin.md#web-app-features-in-fm27) shows where to find each action. This audit covers the scouting workflows in `scouting/app/index.html`, `app.js` and `modules/`. The standalone app remains available. The table combines earlier in-game checks with automated tests. The [5.8.3 retest](PERFORMANCE.md) covered the scan, Continue, background updates, Squad and the league menu.
 
 | Workflow | FM27 implementation | Check |
 | --- | --- | --- |
@@ -26,7 +26,7 @@ The [control guide](README.md#web-app-features-in-fm27) shows where to find each
 
 ## Repeat the checks
 
-Run these checks from the repository root after [installing Moneyball](README.md#setup). The Python tests need permission to open a temporary loopback port. The installation checks compare the Release DLL with the installed DLL, expect Moneyball to be the only DLL directly in `BepInEx/plugins/`, and use `/usr/bin/python3` with Pillow for image checks. For a custom install, set `FM27_BEPINEX_DIR` as for the build.
+Run these checks from the repository root after [installing Moneyball](in-game-plugin.md#setup). The Python tests need permission to open a temporary loopback port. The installation checks compare the Release DLL with the installed DLL, expect Moneyball to be the only DLL directly in `BepInEx/plugins/`, and use `/usr/bin/python3` with Pillow for image checks. For a custom install, set `FM27_BEPINEX_DIR` as for the build.
 
 ```sh
 .venv/bin/python -m unittest discover -s tests/unit

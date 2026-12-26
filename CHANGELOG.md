@@ -1,0 +1,23 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org).
+
+## [1.0.0] - 2026-12-26
+
+First public release, built on [fm27-moneyball-mac](https://github.com/chilliesdev/fm27-moneyball-mac).
+
+### Added
+
+- **My team:** real tactic from the save, slot scores, suggested swaps, team instructions, training and contracts.
+- **My squad:** level and potential, room to grow, progress over time, suggested training focus and mentoring.
+- Three replacements and two wonderkids for each player, chosen by characteristics and budget.
+- Search filters by any stat, a filter for your wage budget, column totals and shortlist reports.
+- English and Portuguese, values in pounds or reais, and light and dark themes.
+- `start.command`, which sets up and opens the app.
+
+### Changed
+
+- Reading a save is about 30% faster and no longer fails if FM saves at the same time.
+- The game folder is found in any Steam library.
+
+[1.0.0]: https://github.com/murilonavesb/fm27-moneyball-scout/releases/tag/v1.0.0

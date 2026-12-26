@@ -1,14 +1,28 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "fm27-moneyball-mac"
+name = "fm27-moneyball-scout"
 version = "1.0.0"
-description = "In-game FM27 Moneyball scouting, live player reports and a season archive for macOS Apple Silicon."
+description = "Moneyball scouting and squad planning for Football Manager 27 on Mac. Reads your save file: no mods, no memory reading, no cloud."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
+authors = [{ name = "Murilo Naves" }, { name = "Matthew Kayode" }]
+keywords = ["football-manager", "fm27", "moneyball", "scouting", "football-analytics"]
 dependencies = [
-    "fmsave>=0.21.0",
+    # The save layouts used here are checked against this fmsave series.
+    "fmsave>=0.23,<0.24",
     "Pillow>=11.3",
+    "backports.zstd>=1.0; python_version < '3.14'",
 ]
+
+[project.urls]
+Homepage = "https://github.com/murilonavesb/fm27-moneyball-scout"
+Issues = "https://github.com/murilonavesb/fm27-moneyball-scout/issues"
+Changelog = "https://github.com/murilonavesb/fm27-moneyball-scout/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 include = ["scouting*"]

@@ -2,7 +2,7 @@
 
 **Moneyball 5.8.3 still has a small performance cost.** In the first minute, it found 1,608 players, up from 1,256 in 5.8.2. FM27 averaged 29.66 FPS during discovery and 29.74–29.90 FPS without Moneyball. With a matching cache, the longest frame after **Continue** took 232 ms. The two runs without Moneyball ranged from 231 to 699 ms.
 
-This test covered one career on one Mac. It measured Unity frame intervals on a fixtures screen. It did not measure a complete first scan, 3D matches, input latency or GPU presentation. See the [usage guide](README.md#first-scan-and-updates) and [in-game checks](MONEYBALL_PARITY.md#check-a-career-in-fm27).
+This test covered one career on one Mac. It measured Unity frame intervals on a fixtures screen. It did not measure a complete first scan, 3D matches, input latency or GPU presentation. See the [usage guide](in-game-plugin.md#first-scan-and-updates) and [in-game checks](MONEYBALL_PARITY.md#check-a-career-in-fm27).
 
 ## Test setup
 
