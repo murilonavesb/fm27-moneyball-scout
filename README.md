@@ -58,7 +58,7 @@ Saved in FM again? Click **Refresh Save**. A 235 MB save takes about 45 seconds 
 | **Search the whole world**<br>Filter by per-90 stats, percentiles, wage, contract, level and potential. Save views, export CSV.<br><br><img src="docs/images/search.jpg" alt="Player search table with role scores and league projection"> | **Charts**<br>Plot any two stats and see your players against everyone else.<br><br><img src="docs/images/chart.jpg" alt="Scatter chart of non-penalty xG and xA per 90 minutes"> |
 | **Your squad at a glance**<br>Level, potential, form, contract and how much each player can still grow.<br><br><img src="docs/images/squad.jpg" alt="Squad table with level and potential stars and room to grow"> | **Training review**<br>Checks your week and suggests an individual focus for each player.<br><br><img src="docs/images/training.jpg" alt="Training tab with weekly review and individual focus"> |
 
-Also inside: line-up on the pitch, player progress over time, mentoring, shortlist reports, wages by week or month, light and dark themes, English and Portuguese.
+Also inside: line-up on the pitch, player progress over time, who to promote from the youth team, mentoring, shortlist reports, wages by week or month, light and dark themes, English and Portuguese.
 
 ## How it chooses a replacement
 

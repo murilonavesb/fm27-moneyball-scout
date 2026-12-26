@@ -77,13 +77,16 @@ window.Recomenda = (() => {
   const SIT = { falta: ["low", "Falta fazer", "To do"], feito: ["", "Já aplicado", "Already in place"], bom: ["high", "Já aplicado, dando resultado", "In place and working"], sem: ["aviso", "Já aplicado, sem efeito ainda", "In place, no effect yet"], ver: ["aviso", "Confira no FM", "Check in FM"], info: null };
   function fase(D, H, p) {
     const gk = p.natural.includes("GK"), ver = window.Nivel?.ver() && p.nivel != null && p.potencial != null, t = porMes(p.idade, gk);
-    if (t < -0.1) return "cai"; if (ver && p.idade < 29 && p.potencial - p.nivel < 0.4) return "teto";
+    if (t < -0.1) return "cai";
+    // Potencial de ate 1 estrela: a idade ajuda, mas ele nao chega ao nivel da liga.
+    if (ver && p.idade < 29 && window.Nivel.meia(p.potencial) <= 1) return "baixo";
+    if (ver && p.idade < 29 && p.potencial - p.nivel < 0.4) return "teto";
     // Quem ja vem crescendo de verdade vale mais que a media da idade.
     const q = p.idade <= 26 && rumo(H, p.uid, Object.keys(H.jogadores[p.uid].attrs)); if (q && q.d >= 1.5 && t < 0.35) return "bom";
     return t >= 0.35 ? "muito" : t >= 0.2 ? "bom" : t >= 0.08 ? "pouco" : "quase";
   }
   // Para a coluna da tabela: [ordem, classe, texto].
-  const CURTO = { muito: [6, "high", "Muito", "A lot"], bom: [5, "high", "Sim", "Yes"], pouco: [4, "", "Pouco", "A little"], quase: [3, "", "Quase nada", "Barely"], teto: [2, "", "Perto do teto", "Near ceiling"], cai: [1, "low", "Em queda", "Declining"] };
+  const CURTO = { muito: [6, "high", "Muito", "A lot"], bom: [5, "high", "Sim", "Yes"], pouco: [4, "", "Pouco", "A little"], quase: [3, "", "Quase nada", "Barely"], teto: [2, "", "Perto do teto", "Near ceiling"], baixo: [1.5, "", "Teto baixo", "Low ceiling"], cai: [1, "low", "Em queda", "Declining"] };
   function resumo(D, H, uid) { const x = D && recomendar(D, H, uid); if (!x) return null; const c = CURTO[x.fase]; return { ordem: c[0], cls: c[1], txt: L(c[2], c[3]), fazer: x.l.filter((y) => y.s === "falta").length, dica: x.v[1] + ". " + x.v[2] }; }
   function preparo(D) {
     if (mem?.D === D) return mem; E.usar(D.regua || {});
@@ -104,6 +107,46 @@ window.Recomenda = (() => {
     return novos.map((jovem, i) => ({ jovem, com: bons.slice(2 * i, 2 * i + 2) })).map((g) => (g.com.length === 2 ? g : { ...g, com: [] }));
   }
 
+  // Quem subir da base e quem descer do principal, na tatica que o time usa.
+  // Sobe: ja joga como o ultimo reserva da vaga, ou a vaga esta sem reserva e ele e a melhor opcao da base.
+  // Desce: ate 20 anos, ainda cresce, quase nao joga, tem gente suficiente a frente e nao deixa buraco.
+  const IDADE_BASE = 20;
+  function movimentos(D, H) {
+    const A = preparo(D); if (A.mov && A.movH === H) return A.mov;
+    const joga = (p, pos) => E.nivel(p, pos) >= 2, out = { sobe: [], desce: [], base: D.elenco.filter((p) => p.base).length };
+    A.movH = H; if (!A.t) return (A.mov = out);
+    const vagas = Map.groupBy(A.t.vagas, (g) => g.com.pos), main = D.elenco.filter((p) => !p.base && p.nivel != null);
+    // Uma vaga pede titular e reserva; duas pedem tres jogadores e tres pedem cinco.
+    const pede = (pos) => { const n = vagas.get(pos).length; return n + Math.ceil(n / 2); }, cobre = (pos, sem) => main.filter((p) => p !== sem && joga(p, pos)).sort((a, b) => b.nivel - a.nivel);
+    for (const [pos] of vagas) {
+      const c = cobre(pos), falta = c.length < pede(pos), ref = c[Math.min(c.length, pede(pos)) - 1];
+      const op = D.elenco.filter((p) => p.base && p.nivel != null && joga(p, pos)).sort((a, b) => b.nivel - a.nivel)[0]; if (!op) continue;
+      const pronto = ref && op.nivel >= ref.nivel - 0.3, serve = falta && op.nivel >= (ref ? ref.nivel - 2.5 : 0);
+      if (!pronto && !serve) continue;
+      const vem = falta && (D.chegando || []).filter((p) => p.natural.includes(pos)).sort((a, b) => a.chega.localeCompare(b.chega))[0];
+      const x = { p: op, pos, falta, pronto, ref, vem: vem || null }, ja = out.sobe.find((y) => y.p === op);
+      if (!ja) out.sobe.push(x); else if (falta && !ja.falta) Object.assign(ja, x);
+    }
+    // So da para dizer que alguem joga pouco se o time jogou nos ultimos dois meses.
+    const min60 = (p) => (H.jogadores[p.uid] ? recentes(H.jogadores[p.uid], D.data, 60).reduce((s, m) => s + m[4], 0) : 0), time = Math.max(0, ...main.map(min60));
+    if (time >= 360) for (const p of D.elenco) {
+      if (p.base || p.idade > IDADE_BASE || p.nivel == null || !H.jogadores[p.uid] || A.titular.has(p.uid) || (p.chegou && (new Date(D.data) - new Date(p.chegou)) / 864e5 < 45)) continue;
+      const m = min60(p), ps = [...vagas.keys()].filter((pos) => joga(p, pos)); if (m >= time * 0.25 || !["muito", "bom"].includes(fase(D, H, p))) continue;
+      if (ps.some((pos) => cobre(pos, p).filter((q) => q.nivel >= p.nivel).length < pede(pos))) continue;
+      out.desce.push({ p, m, time, frente: ps.length ? cobre(ps[0], p).slice(0, pede(ps[0])) : [] });
+    }
+    return (A.mov = out);
+  }
+  function motivo(x, nomePos) {
+    const dm = (d) => L(d.split("-").reverse().join("/"), d), n = x.p.nome;
+    if (x.frente) return L(`Jogou ${x.m} minutos em 60 dias, contra ${x.time} de quem mais jogou.`, `Played ${x.m} minutes in 60 days, against ${x.time} for the most used player.`) + " " + (x.frente.length ? L(`Tem ${x.frente.map((q) => q.nome).join(", ")} à frente. `, `${x.frente.map((q) => q.nome).join(", ")} are ahead of him. `) : L("Sua tática não usa a posição dele. ", "Your tactic does not use his position. ")) + L(`Com ${x.p.idade} anos ainda cresce, e na base deve ter mais espaço para jogar.`, `At ${x.p.idade} he can still grow, and should get more games in the youth team.`);
+    if (x.falta) {
+      const a = L(`Falta reserva para ${nomePos.toLowerCase()}`, `You are short of cover at ${nomePos.toLowerCase()}`) + (x.vem ? L(` até ${dm(x.vem.chega)}, quando chega ${x.vem.nome}`, ` until ${x.vem.nome} arrives on ${dm(x.vem.chega)}`) : "") + ".";
+      return a + " " + L(`${n} é a melhor opção da base`, `${n} is the best option in the youth team`) + (x.pronto ? L(" e já tem nível de reserva.", " and is already at backup level.") : L(", mas está abaixo do time principal: use só para cobrir a vaga.", ", but he is below first-team level: use him only as cover."));
+    }
+    return L(`Já está no nível de ${x.ref.nome}, o último reserva para ${nomePos.toLowerCase()}.`, `He is already at the level of ${x.ref.nome}, your last backup at ${nomePos.toLowerCase()}.`) + (x.p.idade < x.ref.idade ? L(` E é mais novo: ${x.p.idade} anos contra ${x.ref.idade}.`, ` And he is younger: ${x.p.idade} against ${x.ref.idade}.`) : "");
+  }
+
   function recomendar(D, H, uid) {
     const A = preparo(D), p = A.J.get(uid), j = H?.jogadores?.[uid]; if (!p || !j) return null;
     const gk = p.natural.includes("GK"), ver = window.Nivel?.ver() && p.nivel != null, F = fase(D, H, p), tr = treino(D, uid), id = p.idade;
@@ -113,6 +156,7 @@ window.Recomenda = (() => {
       pouco: ["", L("Pode crescer um pouco", "Can grow a little"), L("Nesta idade a evolução é lenta. Espere ganhos pequenos.", "Growth is slow at this age. Expect small gains.")],
       quase: ["", L("Quase não cresce mais", "Hardly grows any more"), L("Nesta idade quase ninguém evolui. Use o que ele já é.", "Hardly anyone develops at this age. Use him for what he already is.")],
       teto: ["", L("Já está perto do teto", "Already near his ceiling"), L("O nível de hoje é quase o máximo dele. Treino muda pouco o total.", "His level is almost his maximum. Training changes little overall.")],
+      baixo: ["", L("Teto baixo", "Low ceiling"), L("Pode melhorar com a idade, mas o potencial fica bem abaixo do nível da sua liga.", "He may improve with age, but his potential is well below the level of your league.")],
       cai: ["low", L("Não cresce mais", "No longer grows"), porMes(id, gk) <= -0.45 ? L("Nesta idade a queda é rápida, jogando ou não. Já planeje o substituto.", "At this age the decline is fast, whether he plays or not. Plan his replacement.") : L("Nesta idade os atributos começam a cair. O objetivo é segurar.", "At this age attributes start to drop. The aim is to hold them.")] }[F];
     const cresce = ["muito", "bom", "pouco"].includes(F), cansado = p.condicao != null && p.condicao < 80, jovem = F === "muito" || F === "bom", tudo = rumo(H, uid, Object.keys(j.attrs)), dd = (x) => V.dia(x);
     const efeito = (q) => (q == null ? "feito" : q.d >= 0.2 ? "bom" : "sem"), conta = (q) => (q == null ? "" : L(` Desde ${dd(q.de)}, a soma dos atributos dele mudou ${V.sinal(q.d)}.`, ` Since ${dd(q.de)}, his attributes moved ${V.sinal(q.d)} in total.`));
@@ -174,5 +218,5 @@ window.Recomenda = (() => {
     it(L("Foco individual escolhe onde ele cresce, mais do que quanto. Isso vem de um teste da comunidade no FM24 e pode não valer igual no FM27.", "Individual focus decides where he grows more than how much. This comes from FM24 community testing and may differ in FM27."), "https://pastebin.com/2SkjzaNz", "pastebin.com");
     d.append(u); s.append(d); return s;
   }
-  return { explica, recomendar, resumo, gruposMentoria, bloco, perfil, usarRegras, metaMin };
+  return { explica, recomendar, resumo, movimentos, motivo, gruposMentoria, bloco, perfil, usarRegras, metaMin };
 })();

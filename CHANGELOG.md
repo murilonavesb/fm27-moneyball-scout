@@ -2,6 +2,17 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+
+- **My squad:** a switch between first team, youth team and everyone, opening on the first team.
+- **My squad:** who to promote and who to send down, with the reasons.
+
+### Fixed
+
+- Youngsters with very low potential no longer show as able to grow a lot. They now show "Low ceiling".
+
 ## [1.0.0] - 2026-12-26
 
 First public release, built on [fm27-moneyball-mac](https://github.com/chilliesdev/fm27-moneyball-mac).

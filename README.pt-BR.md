@@ -33,6 +33,7 @@ Se baixou o ZIP em vez de usar o git, abra o Terminal, digite `bash ` (com o esp
 - **Contratos e folha:** quem renovar, por quanto tempo, quem cobre a vaga e quanto sobra de verdade, contando quem ainda vai chegar.
 - **Vagas e trocas:** nota de cada jogador em cada vaga da sua tática, com e sem a bola, e trocas que funcionam juntas.
 - **Instruções da equipe:** o que manter, o que testar, quem ajuda e o que você perde.
+- **Base:** quem subir, quem descer e por quê.
 - **Treino e evolução:** foco individual sugerido, quem ainda pode crescer, mentoria e progresso ao longo do tempo.
 - **Busca no mundo todo:** filtros por estatística a cada 90 minutos, salário, contrato, nível e potencial, com gráficos e exportação.
 - **Português e inglês**, valores em real ou libra, por semana ou por mês.
