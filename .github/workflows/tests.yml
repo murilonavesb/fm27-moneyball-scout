@@ -10,12 +10,16 @@ concurrency:
   cancel-in-progress: true
 jobs:
   unit:
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python: ["3.12", "3.14"]
+        include:
+          - os: macos-latest
+            python: "3.14"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
