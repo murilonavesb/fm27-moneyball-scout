@@ -103,17 +103,17 @@ export const MIN_FILTERS = [
 ];
 
 export const DEFAULT_FILTERS = {
-  minMins: "900",
+  minMins: "450",
   minAge: "",
-  maxAge: "25",
+  maxAge: "99",
   minVal: "",
-  maxVal: "15000000",
+  maxVal: "999999999",
   minWage: "",
   maxWage: "999999999",
   contract: "all",
   maxClause: "",
   maxInjuries: "",
-  minRep: "5500",
+  minRep: "0",
   dynamicPct: true,
   agePeerPct: false,
   shrinkRates: false,
@@ -293,6 +293,8 @@ export const METRIC_DESCRIPTIONS = {
 
 export function getMetricDescription(meta) {
   if (!meta) return "";
+  const pt = window.__descPt?.[meta.key];
+  if (pt) return `${pt} ${meta.higher_is_better === false ? "Menor é melhor." : "Maior é melhor."}`;
   const base = METRIC_DESCRIPTIONS[meta.key] || meta.label || "";
   if (!base) return "";
   const dir = meta.higher_is_better === false ? "Lower is better" : "Higher is better";

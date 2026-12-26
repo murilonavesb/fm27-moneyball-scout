@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
+<script>try{const s=localStorage.getItem("fm27_moneyball_color_scheme");if(s==="light"||s==="dark")document.querySelector('meta[name="color-scheme"]').content=s}catch{}</script>
+<title data-en="My team">Meu time</title><link rel="stylesheet" href="styles.css?v=8"><link rel="stylesheet" href="ds.css?v=48"></head><body>
+<div class="app-shell"><aside class="sidebar" id="lateral"></aside><div class="app-main"><main class="container">
+<header class="page-head"><h2 id="titulo" data-en="My team">Meu time</h2>
+  <div class="time-ctrl"><label class="field inline-field"><span data-en="Tactic">Tática</span><select id="tatica"></select></label>
+  <div class="segmented" id="fase" role="group" aria-label="Fase do jogo"><button data-v="com" data-en="In possession" aria-pressed="true">Com a bola</button><button data-v="sem" data-en="Out of possession" aria-pressed="false">Sem a bola</button></div>
+  <div class="segmented" id="modo" role="group" aria-label="Escalação"><button data-v="save" data-en="Saved line-up" aria-pressed="true">Escalação do save</button><button data-v="melhor" data-en="Suggested team" aria-pressed="false">Time sugerido</button></div></div></header>
+<div class="abas" id="abas" role="tablist" aria-label="Seções"><button role="tab" id="aba-campo" aria-controls="p-campo" data-en="Team">Time</button><button role="tab" id="aba-vagas" aria-controls="p-vagas" data-en="Slots and swaps">Vagas e trocas</button><button role="tab" id="aba-instrucoes" aria-controls="p-instrucoes" data-en="Instructions">Instruções</button><button role="tab" id="aba-treino" aria-controls="p-treino" data-en="Training">Treino</button><button role="tab" id="aba-contratos" aria-controls="p-contratos" data-en="Contracts">Contratos</button><button role="tab" id="aba-moeda" aria-controls="p-moeda" data-en="Currency">Moeda</button></div>
+<div class="aba" id="p-campo" role="tabpanel" aria-labelledby="aba-campo"><p class="squad-note" id="nota"></p>
+<section class="chegadas" id="chegadas" aria-labelledby="ct" hidden><h3 id="ct" data-en="Signings">Contratações</h3><ul></ul></section>
+<div class="time-grid"><section class="campo" id="campo" aria-label="Time no campo"></section>
+<section class="reforcos" aria-labelledby="rt"><h3 id="rt" data-en="Where to strengthen">Onde reforçar</h3><ol id="lista"></ol></section></div></div>
+<div class="aba" id="p-vagas" role="tabpanel" aria-labelledby="aba-vagas" hidden>
+<section class="painel" aria-labelledby="at"><div class="vaga-cab"><h3 id="at" data-en="Slot analysis">Análise da vaga</h3><label class="field inline-field"><span data-en="Slot">Vaga</span><select id="a-sel"></select></label></div><p class="squad-note" id="a-vaga"></p>
+<div class="analise"><ol class="opcoes" id="a-opcoes"></ol><div class="ficha" id="a-ficha" aria-live="polite"></div></div></section>
+<section class="painel" aria-labelledby="tt"><h3 id="tt" data-en="Suggested changes">Trocas sugeridas</h3><p class="squad-note" id="t-txt"></p><ul class="trocas" id="t-lista"></ul></section>
+<details class="painel"><summary data-en="How the fit score works">Como o encaixe é calculado</summary><p class="squad-note" id="e-como"></p></details>
+</div>
+<div class="aba" id="p-instrucoes" role="tabpanel" aria-labelledby="aba-instrucoes" hidden>
+<section class="painel" aria-labelledby="it"><h3 id="it" data-en="Team instructions">Instruções da equipe</h3>
+<p class="squad-note" id="i-origem"></p><p id="i-resumo" class="i-resumo"></p><button type="button" class="btn secondary btn-compact" id="i-volta" data-en="Back to what is in the save" hidden>Voltar ao que está no save</button>
+<div class="i-tabela" id="i-lista"></div><div id="i-tch" hidden><h4 data-en="Combinations to watch">Combinações para ficar de olho</h4><ul class="dicas choques" id="i-choques"></ul></div><p class="squad-note" id="i-outras"></p></section>
+</div>
+<div class="aba" id="p-treino" role="tabpanel" aria-labelledby="aba-treino" hidden></div>
+<div class="aba" id="p-contratos" role="tabpanel" aria-labelledby="aba-contratos" hidden></div>
+<div class="aba" id="p-moeda" role="tabpanel" aria-labelledby="aba-moeda" hidden><section class="moeda" id="moeda"><h3 data-en="Currency and rate">Moeda e câmbio</h3>
+<p class="squad-note" id="cal-txt"></p>
+<div class="moeda-form"><label class="field"><span data-en="Currency">Moeda</span><select id="m-moeda"><option value="BRL" data-en="Real (R$)">Real (R$)</option><option value="GBP" data-en="Pound (£)">Libra (£)</option></select></label>
+<label class="field"><span data-en="Wages in the game">Salários no jogo</span><select id="m-per"><option value="semana" data-en="Per week">Por semana</option><option value="mes" data-en="Per month">Por mês</option></select></label>
+<label class="field" id="m-calw"><span id="cal-rot">Salário no jogo</span><input type="text" id="m-cal" placeholder="10.000" autocomplete="off"></label>
+<button class="btn primary" id="m-ok" data-en="Save">Salvar</button></div><p class="subtitle" id="m-st" role="status"></p></section></div>
+</main></div></div>
+<script src="moeda.js?v=4"></script><script src="nivel.js?v=4"></script><script src="frescor.js?v=2"></script>
+<script src="lateral.js?v=9"></script><script src="encaixe.js?v=12"></script><script src="evolucao.js?v=7"></script><script src="treino.js?v=6"></script><script src="recomenda.js?v=9"></script><script src="substitutos.js?v=7"></script><script src="contratos.js?v=6"></script><script src="ordem.js?v=2"></script>
+<script>
+const $=i=>document.getElementById(i),M=window.Moeda;
+const GR={GK:"GK",DC:"CB",DL:"FB_WB",DR:"FB_WB",WBL:"FB_WB",WBR:"FB_WB",DM:"DM",MC:"CM",ML:"W",MR:"W",AML:"W",AMR:"W",AMC:"AM",STC:"ST"};
+const NO={GK:L("Goleiro","Goalkeeper"),DC:L("Zagueiro","Centre-back"),DL:L("Lateral esquerdo","Left-back"),DR:L("Lateral direito","Right-back"),WBL:L("Ala esquerdo","Left wing-back"),WBR:L("Ala direito","Right wing-back"),DM:L("Volante","Defensive midfielder"),MC:L("Meio-campo","Central midfielder"),ML:L("Meia esquerdo","Left midfielder"),MR:L("Meia direito","Right midfielder"),AML:L("Ponta esquerda","Left winger"),AMR:L("Ponta direita","Right winger"),AMC:L("Meia ofensivo","Attacking midfielder"),STC:L("Atacante","Striker")};
+const Y={GK:91,DC:75,DL:73,DR:73,WBL:62,WBR:62,DM:59,MC:44,ML:42,MR:42,AMC:28,AML:25,AMR:25,STC:11};
+const n2=v=>v.toLocaleString(L("pt-BR","en-GB"),{minimumFractionDigits:2,maximumFractionDigits:2});
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let D,J,H,fase="com",modo="save",ativa=0,sel=null,op=null;const E=window.Encaixe;
+const ment=()=>D.taticas[+$("tatica").value].mentalidade,temEncaixe=()=>Object.keys(D.regua||{}).length>0&&D.elenco.some(p=>p.attrs);
+const nomeVaga=v=>NO[v.pos]+(["DC","DM","MC","AMC","STC"].includes(v.pos)?(v.lado==="L"?L(" (esq.)"," (left)"):v.lado==="R"?L(" (dir.)"," (right)"):""):"");
+const fit=(p,pos)=>p.natural.includes(pos)?2:p.tambem.includes(pos)?1:0;
+// Nota media do FM, puxada para 6,7 quando o jogador atuou pouco (peso de 3 jogos).
+const forca=p=>((p.avg_rating??6.5)*(p.minutes||0)+6.7*270)/((p.minutes||0)+270);
+const dias=p=>p.lesao_grave?(new Date(D.data)-new Date(p.lesao_grave))/864e5:999;
+const lesao=p=>dias(p)<=21,fora=p=>lesao(p)||p.suspenso,dm=d=>L(d.split("-").reverse().slice(0,2).join("/"),d);
+const vindo=pos=>(D.chegando||[]).find(p=>p.natural.includes(pos));
+const punicoes=p=>(p.suspensoes||[]).map(s=>(s.todas?L("suspenso","suspended"):s.competicao?L(`suspenso (${s.competicao})`,`suspended (${s.competicao})`):L("suspenso em uma competição","suspended in one competition"))+(s.jogo?L(`: não joga em ${dm(s.jogo)} contra ${s.rival}`,`: misses the ${dm(s.jogo)} match v ${s.rival}`):""));
+const cache=new Map(),valor=(p,g)=>{const k=[$("tatica").value,g.n,p.uid].join();if(!cache.has(k))cache.set(k,E.avaliar(p,g,ment()).total);return cache.get(k)};
+function encaixar(vagas,ps,minFit,fixos){ // melhor distribuicao possivel: um jogador por vaga
+  let dp=new Map([[0,{v:0,e:[]}]]);
+  for(const p of ps){const nx=new Map(dp);for(const [m,s] of dp)vagas.forEach((g,i)=>{const f=fit(p,g.com.pos);if(m>>i&1||f<minFit||((p.natural.includes("GK"))!==(g.com.pos==="GK")))return;
+    const k=m|1<<i,v=s.v+(temEncaixe()?60+valor(p,g)+(fixos?.get(g.n)===p.uid?3:0):[20,30,34][f]+forca(p)*2-(p.base?8:0));if(!nx.has(k)||nx.get(k).v<v)nx.set(k,{v,e:[...s.e,[g.n,p.uid]]})});dp=nx}
+  return new Map([...dp.values()].reduce((a,b)=>b.v>a.v?b:a).e)}
+function montar(){const t=D.taticas[+$("tatica").value],vg=t.vagas,disp=D.elenco.filter(p=>(!p.base||D.escalacao.some(e=>e.uid===p.uid))&&!fora(p));
+  const salvo=new Map(D.escalacao.map(s=>[s.n,s.uid]));let tit=modo==="save"?salvo:encaixar(vg,disp,0,+$("tatica").value===ativa?salvo:null);
+  const usados=new Set(tit.values()),res=encaixar(vg,D.elenco.filter(p=>!fora(p)&&!usados.has(p.uid)),1);
+  return vg.map(g=>{const p=J.get(tit.get(g.n)),r=J.get(res.get(g.n)),pos=g.com.pos,nota=p?.notas[GR[pos]];
+    let n=0;const w=[];if(!p){n=9;w.push(L("Ninguém escalado","Nobody picked"))}else{
+      const f=fit(p,pos);if(f===0){n+=4;w.push(L(`${p.nome} joga fora de posição`,`${p.nome} is out of position`))}else if(f===1){n+=1;w.push(L(`${p.nome} não é da posição, mas já jogou nela`,`${p.nome} is not a natural here, but has played there`))}
+      if(lesao(p)){n+=3;w.push(L(`${p.nome} teve lesão grave há ${Math.round(dias(p))} dias`,`${p.nome} had a major injury ${Math.round(dias(p))} days ago`))}
+      if(p.suspenso)n+=3;for(const s of p.suspensoes?.length?punicoes(p):p.suspenso?[L("suspenso","suspended")]:[])w.push(`${p.nome} ${L("está","is")} ${s}`);
+      if((p.minutes||0)>=90&&p.avg_rating<6.7){n+=2;w.push(L("nota média baixa: ","low average rating: ")+n2(p.avg_rating))}
+      if(f&&Nivel.ver()&&p.nivel!=null){if(p.nivel<1.8){n+=p.nivel<1?4:2;w.push(L(`nível de ${Nivel.txt(p.nivel)} de 5 estrelas na sua liga`,`level ${Nivel.txt(p.nivel)} of 5 stars in your league`))}}
+      else if(f&&nota!=null&&nota<35&&["GK","AM","W","ST"].includes(GR[pos])){n+=p.minutes>=450?2:1;w.push(L(`nota do painel ${Math.round(nota)} de 100`,`panel score ${Math.round(nota)} out of 100`))}
+      if((p.minutes||0)<90)w.push(L("quase não jogou na liga","has barely played in the league"))}
+    const vem=!r&&vindo(pos);if(vem){n+=1;w.push(L(`sem reserva até ${dm(vem.chega)}, quando chega ${vem.nome}`,`no backup until ${vem.nome} arrives on ${dm(vem.chega)}`))}else if(!r){n+=2;w.push(L("sem reserva para a posição","no backup for this position"))}else if(r.base){n+=1;w.push(L("reserva só na base","backup only in the youth team"))}
+    const ref=!vem&&w.length&&vindo(pos);if(ref)w.push(L(`${ref.nome} chega em ${dm(ref.chega)} e joga aqui`,`${ref.nome} arrives on ${dm(ref.chega)} and plays here`));
+    return {g,p,r,n,w}})}
+function tela(){const V=montar(),c=$("campo");c.replaceChildren(el("div","linha-meio"),el("div","circulo"),el("div","area area-c"),el("div","area area-b"));
+  const pior=[...V].sort((a,b)=>b.n-a.n),grupo={};
+  V.forEach(x=>{const v=x.g[fase];(grupo[v.pos]??=[]).push(x)});
+  V.forEach(x=>{const v=x.g[fase],g=grupo[v.pos],ord={L:0,"":1,R:2};let cx;
+    if(/L$/.test(v.pos))cx=11;else if(/R$/.test(v.pos))cx=89;else if(g.length===1)cx=50;else{const s=[...g].sort((a,b)=>ord[a.g[fase].lado]-ord[b.g[fase].lado]);cx=50+(s.indexOf(x)-(g.length-1)/2)*(g.length>2?19.5:24)}
+    const b=el("article","vaga"+(x.n>=4?" ruim":x.n>=2?" atencao":""));b.style.left=cx+"%";b.style.top=Y[v.pos]+"%";
+    b.append(el("span","vaga-pos",nomeVaga(v)),el("strong","",x.p?x.p.nome:L("Vazia","Empty")));
+    b.append(el("span","vaga-num",x.p?.avg_rating!=null?`${n2(x.p.avg_rating)} · ${x.p.minutes} min`:L("sem jogos","no games")));
+    b.append(el("span","vaga-res",x.r?L("Reserva: ","Backup: ")+x.r.nome+(x.r.base?L(" (base)"," (youth)"):""):vindo(v.pos)?L(`Reserva: ${vindo(v.pos).nome} (chega ${dm(vindo(v.pos).chega)})`,`Backup: ${vindo(v.pos).nome} (arrives ${dm(vindo(v.pos).chega)})`):L("Sem reserva","No backup")));b.title=x.w.join("; ")||L("Sem alerta","No warnings");
+    if(temEncaixe()){if(x.p)b.append(selo(valor(x.p,x.g)));b.tabIndex=0;b.setAttribute("role","button");b.setAttribute("aria-pressed",x.g.n===sel);b.onclick=()=>{sel=x.g.n;op=null;tela();aba("vagas",true)};b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();b.onclick()}}}c.append(b)});
+  if(temEncaixe()){analise(V);trocas();instrucoes(V);treino()}
+  Contratos.tela($("p-contratos"),D,H,{GR,NO,titular:p=>D.escalacao.some(e=>e.uid===p.uid)});
+  const ol=$("lista");ol.replaceChildren();const ruins=pior.filter(x=>x.n>=2);
+  if(!ruins.length)ol.append(el("li","",L("Nenhuma vaga com alerta nesta tática.","No warnings in this tactic.")));
+  for(const x of ruins){const li=el("li",x.n>=4?"ruim":"atencao"),pos=x.g.com.pos,a=el("a","btn secondary btn-compact",L("Buscar reforço","Find a player"));a.href=`/?pos=${GR[pos]}&vaga=${pos}`;
+    const t=el("div");t.append(el("strong","",nomeVaga(x.g.com)),el("p","",x.w.join("; ").replace(/^./,s=>s.toUpperCase())+"."));li.append(t,a);ol.append(li)}
+  const foraL=D.elenco.filter(p=>fora(p)).map(p=>!lesao(p)?`${p.nome} (${punicoes(p).join(", ")||L("suspenso","suspended")})`:L(`${p.nome} (lesão grave em ${p.lesao_grave.split("-").reverse().slice(0,2).join("/")})`,`${p.nome} (major injury on ${p.lesao_grave})`));
+  const emp=(D.emprestados||[]).map(p=>p.nome+(p.volta?L(` (até ${p.volta.split("-").reverse().join("/")})`,` (until ${p.volta})`):""));
+  const naAtiva=+$("tatica").value===ativa;const depois=D.elenco.filter(p=>!p.suspenso&&p.suspensoes?.length).map(p=>`${p.nome} ${L("está","is")} ${punicoes(p).join("; ")}${L(", mas pode jogar antes disso",", but can play before that")}.`);
+  $("nota").textContent=(modo==="save"?(naAtiva?L("Jogadores que estavam escalados quando você salvou.","Players picked when you saved."):L("A escalação salva combina com outra tática. Use Time sugerido para ver esta.","The saved line-up fits another tactic. Use Suggested team for this one.")):L("Sugestão pela posição e pela nota média no FM, com menos peso para quem jogou pouco.","Based on position and FM average rating, with less weight for players with few minutes."))+(depois.length?" "+depois.join(" "):"")+(foraL.length?L(" Fora da sugestão: "," Left out: ")+foraL.join(", ")+".":"")+(emp.length?L(" Emprestados a outros clubes, fora da conta: "," Out on loan, not counted: ")+emp.join(", ")+".":"")}
+for(const [id,fn] of [["fase",v=>fase=v],["modo",v=>modo=v]])$(id).onclick=e=>{const b=e.target.closest("[data-v]");if(!b)return;fn(b.dataset.v);marca(id,b.dataset.v);tela()};
+function marca(id,v){document.querySelectorAll(`#${id} [data-v]`).forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===v))}
+const cor=v=>v>=65?"pct-elite":v>=55?"pct-good":v>=42?"pct-mid":"pct-low";
+const selo=v=>{const s=el("span","pct-pill encaixe-n "+cor(v),Math.round(v));s.title=L("Encaixe na vaga: 50 é o normal para clubes do seu tamanho","Fit for this slot: 50 is typical for clubs your size");return s};
+const doisLados=g=>{const f=x=>[nomeVaga(x),E.nomeFuncao(x===g.com?"com":"sem",x.funcao)].filter(Boolean),a=f(g.com),b=f(g.sem),t=x=>x[0]+(x[1]&&!x[0].toLowerCase().startsWith(x[1].toLowerCase())?` (${x[1].toLowerCase()})`:"");
+  return L(`Com a bola: ${t(a)}. Sem a bola: ${t(b)}.`,`In possession: ${t(a)}. Out of possession: ${t(b)}.`)+(g.com.funcao?"":L(" O save não informa o nome da função com a bola; usei o perfil geral da posição."," The save does not name the in-possession role; the general position profile is used."))};
+function analise(V){if(sel==null||!V.some(x=>x.g.n===sel))sel=(V.filter(x=>x.p).sort((a,b)=>valor(a.p,a.g)-valor(b.p,b.g))[0]||V[0]).g.n;
+  document.querySelectorAll(".vaga").forEach((b,i)=>b.setAttribute("aria-pressed",V[i].g.n===sel));
+  const x=V.find(v=>v.g.n===sel),g=x.g,gol=g.com.pos==="GK",onde=new Map(V.filter(v=>v.p).map(v=>[v.p.uid,v.g]));
+  $("at").textContent=L("Análise da vaga: ","Slot analysis: ")+nomeVaga(g.com);$("a-vaga").textContent=doisLados(g);const sl=$("a-sel");sl.replaceChildren(...V.map(v=>[nomeVaga(v.g.com)+(v.p?` (${v.p.nome})`:""),v.g.n]).sort((a,b)=>a[0].localeCompare(b[0],L("pt-BR","en"))).map(([t,n])=>new Option(t,n)));sl.value=sel;sl.onchange=()=>{sel=V.find(v=>String(v.g.n)===sl.value).g.n;op=null;tela();$("a-sel").focus()};
+  const l=[...D.elenco,...(D.chegando||[])].filter(p=>p.attrs&&!fora(p)&&p.natural.includes("GK")===gol).map(p=>({p,e:E.avaliar(p,g,ment())})).sort((a,b)=>b.e.total-a.e.total),sabe=l.filter(o=>E.conhece(o.p,g)),top=(sabe.length>1?sabe:l).slice(0,5);
+  if(x.p&&!top.some(o=>o.p===x.p)){const a=l.find(o=>o.p===x.p);if(a)top.push(a)}
+  if(!top.some(o=>o.p.uid===op))op=(top.find(o=>o.p===x.p)||top[0])?.p.uid;
+  const ol=$("a-opcoes");ol.replaceChildren();
+  top.forEach((o,i)=>{const li=el("li"),b=el("button","opcao");b.type="button";b.setAttribute("aria-pressed",o.p.uid===op);const t=el("span","opcao-n");t.append(el("strong","",o.p.nome));
+    const onv=onde.get(o.p.uid);t.append(el("small","",o.p===x.p?L("nesta vaga hoje","in this slot now"):onv?L("usado como ","used as ")+nomeVaga(onv.com).toLowerCase():o.p.chega?L("chega em ","arrives ")+dm(o.p.chega):o.p.base?L("na base","youth team"):L("no banco","on the bench")));
+    b.append(selo(o.e.total),t,barra(L("Com a bola","In possession"),o.e.com),barra(L("Sem a bola","Out of possession"),o.e.sem));b.onclick=()=>{op=o.p.uid;analise(V);$("a-opcoes").querySelector("[aria-pressed=true]")?.focus()};li.append(b);ol.append(li)});
+  ficha(top.find(o=>o.p.uid===op),g,x,l)}
+function barra(r,v){const s=el("span","barra"),t=el("span","barra-t"),f=el("i");f.style.inlineSize=v+"%";t.append(f);s.append(el("small","",r),t,el("b","",Math.round(v)));return s}
+function ficha(o,g,x,l){const c=$("a-ficha");c.replaceChildren();if(!o)return;const p=o.p,d=E.dicas(p,g,nomeVaga);
+  c.append(el("h4","",p.nome+L(` nesta vaga: ${Math.round(o.e.total)}`,` in this slot: ${Math.round(o.e.total)}`)));
+  const for_=[...new Map(["com","sem"].flatMap(f=>E.extremos(p,g,f,1)).map(a=>[a.k,a])).values()].slice(0,4);
+  if(for_.length)c.append(el("p","ponto bom",L("Ajuda: ","Helps: ")+for_.map(a=>`${E.nomeA(a.k)} ${a.v}`).join(", ")+"."));
+  const ul=el("ul","dicas");for(const a of d)ul.append(el("li",a.n>=3?"ruim":a.n===2?"atencao":"",a.t));if(!d.length)ul.append(el("li","ok",L("Nenhum problema claro para esta vaga.","No clear problem for this slot.")));c.append(ul);
+  if(o.e.ajustes.length)c.append(el("p","squad-note",L("Ajustes na nota: ","Score adjustments: ")+o.e.ajustes.map(([v,t])=>`${t} ${v>0?"+":"−"}${Math.abs(v).toLocaleString(L("pt-BR","en-GB"),{maximumFractionDigits:1})}`).join(", ")+"."));
+  const m=l[0];if(m&&m.p!==p&&m.e.total-o.e.total>=4)c.append(el("p","",L(`Melhor opção do elenco aqui: ${m.p.nome} (${Math.round(m.e.total)}).`,`Best option in the squad here: ${m.p.nome} (${Math.round(m.e.total)}).`)));
+  else if(m&&m.p===p&&o.e.total<45){const a=el("a","btn secondary btn-compact",L("Buscar reforço","Find a player"));a.href=`/?pos=${GR[g.com.pos]}&vaga=${g.com.pos}`;c.append(el("p","",L("É o melhor que você tem, mas fica abaixo do normal para o seu nível.","He is your best option, but below par for your level.")),a)}}
+const ABAS=["campo","vagas","instrucoes","treino","contratos","moeda"];
+function aba(k,foco){if(!ABAS.includes(k)||$("aba-"+k).hidden)k="campo";for(const x of ABAS){const b=$("aba-"+x),on=x===k;b.setAttribute("aria-selected",on);b.tabIndex=on?0:-1;$("p-"+x).hidden=!on}
+  $("fase").hidden=k!=="campo";$("modo").hidden=!["campo","vagas","instrucoes"].includes(k);$("tatica").closest("label").hidden=["moeda","contratos"].includes(k);history.replaceState(null,"","#"+k);if(foco){$("aba-"+k).focus({preventScroll:true});scrollTo(0,0)}}
+$("abas").onclick=e=>{const b=e.target.closest("[role=tab]");if(b)aba(b.id.slice(4))};
+$("abas").onkeydown=e=>{const v=ABAS.filter(x=>!$("aba-"+x).hidden),i=v.indexOf(document.activeElement.id.slice(4)),n={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:v.length-1}[e.key];if(n==null)return;e.preventDefault();const k=v[(n+v.length)%v.length];aba(k);$("aba-"+k).focus()};
+addEventListener("hashchange",()=>aba(location.hash.slice(1)));
+function treino(){const t=D.taticas[+$("tatica").value],salvo=new Map(D.escalacao.map(e=>[e.uid,e.n]));
+  Treino.tela($("p-treino"),D,H,{lida:E.lerInstrucoes(t),nomeVaga,titular:p=>salvo.has(p.uid),vagaDe:p=>{const tv=+$("tatica").value===ativa&&t.vagas[D.treino?.jogadores?.[p.uid]?.vaga];if(tv)return tv;const s=+$("tatica").value===ativa&&t.vagas.find(g=>g.n===salvo.get(p.uid));if(s&&E.nivel(p,s.com.pos)>=2)return s;const l=t.vagas.filter(g=>(p.natural.includes("GK"))===(g.com.pos==="GK"));return [...l].sort((a,b)=>valor(p,b)-valor(p,a))[0]}})}
+function trocas(){const na=+$("tatica").value===ativa&&D.escalacao.length,ul=$("t-lista"),tx=$("t-txt");ul.replaceChildren();
+  if(!na){tx.textContent=L("A escalação salva é de outra tática. Use Time sugerido, no alto da página, para ver a melhor escalação nesta.","The saved line-up belongs to another tactic. Use Suggested team at the top for this one.");return}
+  const vg=D.taticas[ativa].vagas,salvo=new Map(D.escalacao.map(e=>[e.n,e.uid])),disp=D.elenco.filter(p=>(!p.base||[...salvo.values()].includes(p.uid))&&!fora(p)),novo=encaixar(vg,disp,0,salvo);
+  const md=m=>vg.reduce((s,g)=>{const p=J.get(m.get(g.n));return s+(p?valor(p,g):0)},0)/vg.length,a=md(salvo),b=md(novo),mud=vg.filter(g=>novo.get(g.n)&&novo.get(g.n)!==salvo.get(g.n));
+  if(!mud.length||b-a<0.3){tx.textContent=L(`Sua escalação já é a melhor que o painel encontra com este elenco. Encaixe médio: ${n1(a)}.`,`Your line-up is already the best the panel can find with this squad. Average fit: ${n1(a)}.`);return}
+  tx.textContent=L(`Encaixe médio do time: ${n1(a)} hoje, ${n1(b)} com estas mudanças. Elas funcionam em conjunto. Clique em uma para ver o motivo.`,`Average team fit: ${n1(a)} now, ${n1(b)} with these changes. They work together. Click one to see why.`);
+  const t=new Set(salvo.values());for(const g of mud){const p=J.get(novo.get(g.n)),q=J.get(salvo.get(g.n)),li=el("li"),bt=el("button","troca");bt.type="button";const vp=valor(p,g),vq=q?valor(q,g):0;
+    bt.append(el("small","",nomeVaga(g.com)),el("strong","",p.nome),el("span","",L("no lugar de ","instead of ")+(q?.nome||L("ninguém","nobody"))+(t.has(p.uid)?L(" (muda de vaga)"," (moves slot)"):"")),el("span","troca-n"+(vp<vq?" cai":""),`${Math.round(vq)} → ${Math.round(vp)}`));
+    bt.onclick=()=>{sel=g.n;op=p.uid;tela();$("at").scrollIntoView({block:"nearest"})};li.append(bt);ul.append(li)}
+  const saem=[...t].filter(u=>![...novo.values()].includes(u)).map(u=>J.get(u)?.nome).filter(Boolean);if(saem.length)ul.append(el("li","squad-note",L("Vai para o banco: ","Goes to the bench: ")+saem.join(", ")+"."))}
+const n1=v=>v.toLocaleString(L("pt-BR","en-GB"),{minimumFractionDigits:1,maximumFractionDigits:1});
+const chaveI=()=>"moneyball_testes:"+D.taticas[+$("tatica").value].nome;
+function lerI(){try{return JSON.parse(localStorage.getItem(chaveI())||"{}")}catch{return {}}}
+function instrucoes(V){const t=D.taticas[+$("tatica").value],lida=E.lerInstrucoes(t),g=lerI(),testes=g.sinal===lida.sinal?g.v||{}:{},vals={...lida.v,...testes},box=$("i-lista");
+  $("i-origem").textContent=lida.certo?L("Lidas do seu save, com os nomes da ficha publicada da tática. Troque uma opção para testar aqui no painel; isso não muda nada no FM.","Read from your save, named after the tactic's published sheet. Change an option to test it here; nothing changes in FM.")
+    :lida.base?L("Você mexeu nas instruções desta tática no FM. Mostro as originais dela; ajuste aqui as que você trocou.","You changed this tactic's instructions in FM. The original ones are shown; adjust the ones you changed.")
+    :L("Ainda não sei ler as instruções desta tática. Escolha as que você usa; o painel lembra. Enquanto isso, a sugestão já vale.","This tactic's instructions cannot be read yet. Pick the ones you use; the panel remembers. The suggestions already apply.");
+  $("i-origem").classList.toggle("aviso",!lida.certo);
+  const {lista,plano}=E.analisarInstrucoes(V.map(x=>[x.p,x.g]),vals),nomeO=(d,v)=>{const o=d.opcoes.find(o=>o[0]===v);return o?L(...o[1]):""};
+  const quem=l=>l.map(x=>`${x.j.nome} (${x.at.map(a=>`${E.nomeA(a.k)} ${a.v}, ${L("normal","typical")} ${Math.round(a.ref)}`).join("; ")})`).join(", ");
+  const guardar=(id,v)=>{const n={...testes};if(v===""||Number(v)===lida.v[id])delete n[id];else n[id]=Number(v);if(Object.keys(n).length)localStorage.setItem(chaveI(),JSON.stringify({sinal:lida.sinal,v:n}));else localStorage.removeItem(chaveI());tela();document.querySelector(`[data-i="${id}"]`)?.focus()};
+  const mud=lista.filter(x=>x.atual!=null&&x.sug!==x.atual),sab=lista.filter(x=>x.atual!=null);
+  $("i-resumo").textContent=!sab.length?"":mud.length?L(`${sab.length-mud.length} de ${sab.length} instruções podem ficar como estão com esta escalação. Eu testaria: `,`${sab.length-mud.length} of ${sab.length} instructions can stay as they are with this line-up. Worth testing: `)+mud.sort((a,b)=>b.forca-a.forca).map(x=>`${L(...x.def.nome).toLowerCase()}: ${nomeO(x.def,x.sug).toLowerCase()}`).join("; ")+L(". Mude uma por vez: a tática foi montada para funcionar em conjunto.",". Change one at a time: the tactic was built to work as a whole.")
+    :L("As instruções combinam com esta escalação. Eu não mudaria nenhuma.","The instructions suit this line-up. Nothing worth changing.");
+  $("i-volta").hidden=!Object.keys(testes).length;$("i-volta").onclick=()=>{localStorage.removeItem(chaveI());tela()};
+  box.replaceChildren();
+  for(const fase of ["com","sem"]){const h=el("div","i-linha i-cab");h.append(el("h4","",fase==="com"?L("Com a bola","In possession"):L("Sem a bola","Out of possession")),el("span","",lida.certo?L("Como está","Current"):L("Sua escolha","Your choice")),el("span","",L("Sugestão","Suggestion")),el("span","",L("Por quê","Why")));box.append(h);
+    for(const x of lista.filter(x=>x.def.fase===fase)){const d=x.def,troca=x.sug!==x.atual,r=el("div","i-linha"+(troca&&x.atual!=null?" muda":"")),nm=L(...d.nome),s=el("select"),c=el("div","field i-atual"),w=el("div","i-porque");
+      s.dataset.i=d.id;s.setAttribute("aria-label",nm);if(x.atual==null)s.add(new Option(L("Não informado","Not set"),""));
+      for(const o of [...d.opcoes].sort((a,b)=>L(...a[1]).localeCompare(L(...b[1]),L("pt-BR","en"))))s.add(new Option(L(...o[1]),o[0]));s.value=x.atual??"";s.onchange=()=>guardar(d.id,s.value);
+      c.append(s);if(testes[d.id]!=null&&lida.v[d.id]!=null)c.append(el("small","",L("no save: ","in the save: ")+nomeO(d,lida.v[d.id]).toLowerCase()));
+      const sg=el("strong","i-sug",troca?nomeO(d,x.sug):L("Manter","Keep"));
+      const inv=v=>d.inverso&&v<0,lado=v=>v>0?d.mais:v<0?d.menos:null,add=t=>t&&w.append(el("p","",t));
+      if(troca){if(x.atual!=null&&x.a?.fracos.length)add(inv(x.atual)?L(`Como está, você desperdiça ${quem(x.a.fracos)}.`,`As it is, you waste ${quem(x.a.fracos)}.`):L(`Como está, pesa contra ${quem(x.a.fracos)}.`,`As it is, it hurts ${quem(x.a.fracos)}.`));
+        if(x.s?.bons.length)add(inv(x.sug)?L(`Rendem pouco nisso: ${quem(x.s.bons)}.`,`Weak at this: ${quem(x.s.bons)}.`):L(`A favor da troca: ${quem(x.s.bons)}.`,`For the change: ${quem(x.s.bons)}.`));
+        const l=lado(x.sug);add(l?L("O custo: ","The cost: ")+L(...l.perde)+".":L("No meio-termo, exige menos deles, mas a vantagem também some.","The middle asks less of them, but the upside goes too."))}
+      else{if(x.a?.bons.length)add(inv(x.atual)?L(`Faz sentido, porque rendem pouco nisso: ${quem(x.a.bons)}.`,`Makes sense, as they are weak at this: ${quem(x.a.bons)}.`):L(`Quem sustenta: ${quem(x.a.bons)}.`,`Who supports it: ${quem(x.a.bons)}.`));if(x.a?.fracos.length)add(inv(x.atual)?L(`Quem perde com isso: ${quem(x.a.fracos)}.`,`Who loses out: ${quem(x.a.fracos)}.`):L(`Fique de olho em ${quem(x.a.fracos)}.`,`Keep an eye on ${quem(x.a.fracos)}.`));
+        const l=lado(x.atual);if(l)add(L("O custo: ","The cost: ")+L(...l.perde)+".");if(x.evitou)add(L(`"${nomeO(d,x.evitou.v)}" combina com os jogadores, mas não com o resto da tática. ${x.evitou.porque}`,`"${nomeO(d,x.evitou.v)}" suits the players, but not the rest of the tactic. ${x.evitou.porque}`));
+        if(!w.childElementCount)add(L("Nenhum lado se destaca com estes jogadores.","Neither side stands out with these players."))}
+      const n=el("span","i-nome",nm);n.title=d.nome[1];r.append(n,c,sg,w);box.append(r)}}
+  $("i-choques").replaceChildren(...E.choques(vals).map(t=>el("li","atencao",t)));$("i-tch").hidden=!$("i-choques").childElementCount;
+  $("i-outras").textContent=lida.outras.length?L("Outras instruções da tática, que não dependem tanto dos jogadores: ","Other instructions, less dependent on the players: ")+lida.outras.map(o=>L(...o)).join("; ")+".":"";
+  $("e-como").textContent=L(`A nota vai de 0 a 100, e 50 é o normal para a posição em clubes de reputação parecida com a sua. Ela junta os atributos que cada função pede com a bola e sem a bola, o quanto ele conhece as duas posições, a nota média nos jogos (com menos peso para quem jogou pouco) e o cansaço. A mentalidade da tática (${L(...(E.MENT[t.mentalidade]||["não informada","unknown"])).toLowerCase()}) muda o peso entre atacar e defender. Os pesos são uma escolha minha, não do FM: use como ajuda, não como certeza. Entrosamento, moral e adversário não entram na conta.`,`Scores run from 0 to 100, and 50 is typical for the position at clubs of similar reputation. They combine the attributes each role needs in and out of possession, how well he knows both positions, match ratings (less weight for few minutes) and fatigue. The tactic's mentality (${L(...(E.MENT[t.mentalidade]||["não informada","unknown"]))}) shifts the weight between attack and defence. The weights are this panel's choice, not FM's: treat them as a guide. Partnerships, morale and the opponent are not included.`)}
+const posTxt=n=>n.map(p=>NO[p]).filter(Boolean).join(", ").toLowerCase();
+function chegadas(){const novos=D.elenco.filter(p=>p.chegou&&(new Date(D.data)-new Date(p.chegou))/864e5<=30),neg=D.negociando||[],ul=document.querySelector("#chegadas ul");
+  const li=(nome,pos,txt,ok)=>{const e=el("li");e.append(el("strong","",nome),el("span","selo"+(ok?"":" espera"),ok?L("No elenco","In the squad"):L("Ainda não chegou","Not here yet")),el("p","",[posTxt(pos),txt].filter(Boolean).join(" · ")));ul.append(e)};
+  const tit=new Set(D.escalacao.map(e=>e.uid));for(const p of novos)li(p.nome,p.natural,tit.has(p.uid)?L("escalado como titular","in the starting line-up"):p.base?L("está no time da base: suba para o principal no FM","in the youth team: move to the first team in FM"):L("já conta como opção no time","already counted as an option"),true);
+  for(const o of neg)li(o.nome,o.natural,o.fase==="contrato"?L("proposta aceita, falta fechar o contrato com o jogador","bid accepted, contract with the player still open"):L("proposta enviada, esperando resposta do clube","bid sent, waiting for the club's reply"),false);
+  for(const p of D.chegando||[])li(p.nome,p.natural,L(`contrato assinado, chega em ${dm(p.chega)}`,`signed, arrives ${dm(p.chega)}`)+(p.salario?" · "+Moeda.fmt(p.salario,"wage")+" "+Moeda.sufixo():""),false);
+  for(const p of D.saindo||[]){const e=el("li");e.append(el("strong","",p.nome),el("span","selo espera",L("Vai sair","Leaving")),el("p","",[posTxt(p.natural),L(`acertou com ${p.clube}, sai em ${dm(p.data)}`,`agreed to join ${p.clube}, leaves ${dm(p.data)}`)].join(" · ")));ul.append(e)}
+  $("chegadas").hidden=!(novos.length+neg.length+(D.chegando||[]).length+(D.saindo||[]).length)}
+function moeda(){const r=[...D.elenco].filter(p=>p.salario).sort((a,b)=>b.salario-a.salario)[0];$("cal-txt").textContent=L(`O save guarda os valores em libras. Para bater com o seu jogo, digite o salário que você vê no FM para ${r.nome} e o painel acerta a taxa.`,`The save stores amounts in pounds. To match your game, type the wage FM shows for ${r.nome} and the panel sets the rate.`);$("cal-rot").textContent=L(`Salário de ${r.nome} no jogo`,`${r.nome}'s wage in the game`);
+  const st=()=>{const c=M.cfg;$("m-moeda").value=c.moeda;$("m-per").value=c.periodo;$("m-calw").hidden=c.moeda==="GBP";$("m-st").textContent=c.moeda==="GBP"?L("Mostrando em libras.","Showing pounds."):`£1 = R$ ${M.num(c.taxa,2)}${c.calibrada?L(", acertada pelo seu jogo",", matched to your game"):L(", taxa aproximada",", approximate rate")}. ${r.nome}: ${M.fmt(r.salario,"wage")} ${M.sufixo()}`};st();
+  $("m-moeda").onchange=()=>$("m-calw").hidden=$("m-moeda").value==="GBP";
+  $("m-ok").onclick=()=>{const n={moeda:$("m-moeda").value,periodo:$("m-per").value},v=n.moeda==="BRL"?M.ler($("m-cal").value):null;
+    if(Number.isNaN(v)||v===0){$("m-st").textContent=L("Não entendi o valor. Exemplos: 10 mil, 10.500, 1,2 mi.","I could not read that amount. Examples: 10k, 10500, 1.2m.");return}
+    if(v!==null){n.taxa=v/(r.salario*(n.periodo==="mes"?52/12:1));n.calibrada=true}M.salvar(n);st()}}
+(async()=>{try{const {get,base}=await window.Dados;[D,H]=await Promise.all([get(base+"time.json"),get(base+"evolucao.json").catch(()=>null)]);E.usar(D.regua);J=new Map(D.elenco.map(p=>[p.uid,p]));moeda();chegadas();for(const k of ["vagas","instrucoes","treino"])$("aba-"+k).hidden=!temEncaixe();aba(location.hash.slice(1)||"campo");
+  if(!D.taticas.length){$("nota").textContent=L("Este save não trouxe nenhuma tática do time principal.","This save has no first-team tactic.");return}
+  const pts=D.taticas.map(t=>t.vagas.reduce((s,g)=>{const p=J.get(D.escalacao.find(e=>e.n===g.n)?.uid);return s+(p?fit(p,g.com.pos):0)},0));ativa=pts.indexOf(Math.max(...pts));
+  D.taticas.forEach((t,i)=>$("tatica").add(new Option(t.nome+(i===ativa&&pts.length>1?L(" (em uso)"," (in use)"):""),i)));$("tatica").value=ativa;
+  $("tatica").onchange=()=>{sel=op=null;modo=+$("tatica").value===ativa&&D.escalacao.length?"save":"melhor";marca("modo",modo);tela()};
+  if(!D.escalacao.length){modo="melhor";marca("modo",modo)}tela()}
+  catch(e){console.error(e);$("nota").textContent=L("Clique em Atualizar save no painel e abra esta página de novo.","Click Refresh Save in the panel and open this page again.")}})();
+</script></body></html>

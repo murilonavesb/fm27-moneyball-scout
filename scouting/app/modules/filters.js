@@ -31,7 +31,7 @@ export function playerHasStatus(p, status) {
   }
   if (status === "On Loan") return Boolean(p.on_loan);
   if (status === "Not On Loan") return !p.on_loan;
-  if (status === "Free Agent") return p.league === "Free Agent" || !p.club_uid || p.club === "Free Agent";
+  if (status === "Free Agent") return (p.league || "Free Agent") === "Free Agent";
   if (status === "Bargain Clause") return Boolean(p.bargain_clause);
   if (status === "Release Clause") return p.release_clause !== null && p.release_clause !== undefined && Number(p.release_clause) > 0;
   if (status === "Active Clause Trigger") return Boolean(p.clause_active_trigger);
@@ -100,7 +100,7 @@ export function readScalarFilters() {
 export function matchesSearch(player, query) {
   if (!query) return true;
   return normalizeSearchText(
-    `${player.name ?? ""} ${player.club ?? ""} ${player.positions ?? ""} ${player.league ?? ""} ${player.nation ?? ""} ${player.second_nations ?? ""} ${player.hg_nations ?? ""} ${player.traits ?? ""}`
+    `${player.name ?? ""} ${player.club ?? ""} ${player.positions ?? ""} ${player.league ?? ""} ${player.nation ?? ""} ${nomeNaTela(player.nation ?? "")} ${nomeNaTela(player.league ?? "")} ${player.second_nations ?? ""} ${player.hg_nations ?? ""} ${player.traits ?? ""}`
   ).includes(query);
 }
 
@@ -110,10 +110,12 @@ export function matchesLocation(player, omitFacet = null) {
     (omitFacet === "clubs" || !clubs.size || clubs.has(clubKeyOf(player)));
 }
 
+const nomeNaTela = (s) => window.__t?.(s) ?? s;
+
 export function matchesPlayer(p, scalar, omitFacet = null) {
   if (!scalar.includeHull && p.is_hull) return false;
   if (!p.is_hull && p.minutes < scalar.minMins) return false;
-  if (p.is_hull && p.minutes < 300) return false;
+  if (p.is_hull && p.minutes < Math.min(90, scalar.minMins)) return false;
   if (scalar.hasRep && !p.is_hull && p.club_rep < scalar.minRep) return false;
   if (!p.is_hull && scalar.minimums.some(({ field, value }) => !Number.isFinite(p[field]) || p[field] < value)) {
     return false;
@@ -135,9 +137,13 @@ export function matchesPlayer(p, scalar, omitFacet = null) {
   }
   if (!p.is_hull && scalar.contractFilter !== "all") {
     const yr = Number(String(p.contract_end || "").slice(0, 4));
-    if (scalar.contractFilter.startsWith("lte:")) {
+    // Ajuste local: "ate:" vem do link de substitutos, com a data limite.
+    if (scalar.contractFilter.startsWith("ate:")) {
+      if (p.contract_end ? p.contract_end > scalar.contractFilter.slice(4) : p.club_uid) return false;
+    } else if (scalar.contractFilter.startsWith("lte:")) {
       const limit = Number(scalar.contractFilter.slice(4));
-      if (!yr || yr > limit) return false;
+      // Quem esta sem clube tambem chega de graca.
+      if (yr ? yr > limit : p.club_uid) return false;
     } else {
       const exact = Number(scalar.contractFilter);
       if (!yr || yr !== exact) return false;
@@ -183,6 +189,13 @@ export function matchesPlayer(p, scalar, omitFacet = null) {
       .map((t) => t.trim())
       .filter(Boolean);
     if (!pTraits.some((t) => state.filters.traits.has(t))) return false;
+  }
+  if (omitFacet !== "stats") {
+    for (const f of state.statFilters[state.pos] || []) {
+      if (f.value === null) continue;
+      const v = window.Nivel ? window.Nivel.filtro(f.key, p[f.key]) : p[f.key];
+      if (!Number.isFinite(v) || (f.op === "min" ? v < f.value : v > f.value)) return false;
+    }
   }
   return true;
 }
@@ -240,10 +253,22 @@ export function updateTriggerButton(facetName, dataset) {
     badgeEl.textContent = "1";
     badgeEl.hidden = false;
   } else {
-    labelEl.textContent = `${selected.size} selected`;
+    labelEl.textContent = window.L(`${selected.size} escolhidas`, `${selected.size} selected`);
     badgeEl.textContent = String(selected.size);
     badgeEl.hidden = false;
   }
+}
+
+// Marcar "Sem clube" poe os minutos em Todos; a contagem ja mostra esse resultado.
+const SEM_CLUBE = { statuses: "Free Agent", leagues: "Free Agent", clubs: "name:Free Agent" };
+export function soSemClube() {
+  return state.filters.statuses.has(SEM_CLUBE.statuses) ||
+    ["leagues", "clubs"].some((f) => state.filters[f].size === 1 && state.filters[f].has(SEM_CLUBE[f]));
+}
+function contarSemClube(facetName, dataset, scalar) {
+  const todos = { ...scalar, minMins: 0 };
+  return dataset.players.reduce(
+    (n, p) => n + (playerHasStatus(p, "Free Agent") && matchesPlayer(p, todos, facetName) ? 1 : 0), 0);
 }
 
 export function renderFacetOptions(facetName, dataset) {
@@ -329,6 +354,23 @@ export function renderFacetOptions(facetName, dataset) {
     }
   }
 
+  const livre = SEM_CLUBE[facetName];
+  const preverLivres = Boolean(livre) && counts.has(livre) && scalar.minMins > 0 &&
+    (facetName === "statuses" ? !selected.has(livre) : selected.size === 0);
+  if (preverLivres) {
+    if (dataset.completo) counts.set(livre, contarSemClube(facetName, dataset, scalar));
+    else {
+      counts.set(livre, null);
+      const { pos, season } = state;
+      state.carregarTodos?.(dataset).then(() => {
+        const ds = activeDataset();
+        if (state.pos !== pos || state.season !== season || !ds?.completo) return;
+        const op = [...cfg.listbox.querySelectorAll(".popover-option")].find((o) => o.dataset.value === livre);
+        if (op) op.querySelector(".opt-count").textContent = contarSemClube(facetName, ds, readScalarFilters()).toLocaleString();
+      });
+    }
+  }
+
   let entries = [...counts.entries()].map(([value, count]) => {
     const info = metaMap.get(value);
     const label =
@@ -344,35 +386,12 @@ export function renderFacetOptions(facetName, dataset) {
 
   if (query) {
     entries = entries.filter(
-      (e) => normalizeSearchText(e.label).includes(query) || normalizeSearchText(e.sub).includes(query)
+      (e) => normalizeSearchText(e.label).includes(query) || (facetName !== "clubs" && normalizeSearchText(nomeNaTela(e.label)).includes(query)) || normalizeSearchText(e.sub).includes(query)
     );
   }
 
-  if (facetName === "positions") {
-    const order = new Map(POSITION_TOKENS.map((t, i) => [t, i]));
-    entries.sort((a, b) => (order.get(a.value) ?? 99) - (order.get(b.value) ?? 99));
-  } else if (facetName !== "feet" && facetName !== "statuses") {
-    let snapOrder = state.popoverOrderSnapshots.get(facetName);
-    if (!snapOrder) {
-      entries.sort((a, b) => {
-        if (a.isSelected !== b.isSelected) return a.isSelected ? -1 : 1;
-        if (b.count !== a.count) return b.count - a.count;
-        return collator.compare(a.label, b.label);
-      });
-      snapOrder = new Map(entries.map((e, idx) => [e.value, idx]));
-      state.popoverOrderSnapshots.set(facetName, snapOrder);
-    } else {
-      entries.sort((a, b) => {
-        const ia = snapOrder.get(a.value);
-        const ib = snapOrder.get(b.value);
-        if (ia !== undefined && ib !== undefined) return ia - ib;
-        if (ia !== undefined) return -1;
-        if (ib !== undefined) return 1;
-        if (b.count !== a.count) return b.count - a.count;
-        return collator.compare(a.label, b.label);
-      });
-    }
-  }
+  // Sempre em ordem alfabetica, pelo nome que aparece na tela.
+  entries.sort((a, b) => (facetName === "clubs" ? collator.compare(a.label, b.label) : collator.compare(nomeNaTela(a.label), nomeNaTela(b.label))) || collator.compare(a.sub, b.sub));
 
   const renderLimit = facetName === "clubs" ? state.clubOptionLimit : entries.length;
   if (facetName === "clubs") {
@@ -400,7 +419,7 @@ export function renderFacetOptions(facetName, dataset) {
                 ${subHtml}
               </span>
             </span>
-            <span class="opt-count">${e.count.toLocaleString()}</span>
+            <span class="opt-count">${e.count === null ? "…" : e.count.toLocaleString()}</span>
           </button>
         `;
       })
@@ -429,7 +448,7 @@ export function getFilterRangeConflicts() {
   const minWage = els.minWage?.value !== "" && els.minWage?.validity?.valid ? els.minWage.valueAsNumber : NaN;
   const maxWage = readBoundValue(els.maxWage, els.maxWageCustom, 999999999);
   if (Number.isFinite(minWage) && maxWage < 999999999 && minWage > maxWage) {
-    conflicts.push(`Min Wage (${formatMoney(minWage)}/wk) > Max Wage (${formatMoney(maxWage)}/wk)`);
+    conflicts.push(`Min Wage (${formatMoney(minWage, "wage")}) > Max Wage (${formatMoney(maxWage, "wage")})`);
   }
   return conflicts;
 }
@@ -479,7 +498,7 @@ export function describeActiveDefaultCaps(dataset = activeDataset()) {
   if (els.minMins.value !== "0") caps.push(`Mins ≥ ${els.minMins.value}`);
   if (maxAge < 99) caps.push(`Age ≤ ${maxAge}`);
   if (maxVal < 999999999) caps.push(`Value ≤ ${formatMoney(maxVal)}`);
-  if (maxWage < 999999999) caps.push(`Wage ≤ ${formatMoney(maxWage)}/wk`);
+  if (maxWage < 999999999) caps.push(`Wage ≤ ${formatMoney(maxWage, "wage")}`);
   if (hasRep && els.minRep.value !== "0") caps.push(`Rep ≥ ${Number(els.minRep.value).toLocaleString()}`);
   return caps;
 }
@@ -580,6 +599,7 @@ export function captureViewSnapshot() {
     search: els.search.value,
     facets,
     scalars,
+    stats: (state.statFilters[state.pos] || []).filter((f) => f.value !== null).map((f) => ({ ...f })),
     role: roleVal,
     scoreMethod: state.scoreConfig?.method || "percentile",
     customScore,
@@ -594,7 +614,7 @@ export function isNonDefaultView(snap) {
   if (!snap) return false;
   const pos = snap.pos || "ST";
   if (pos !== "ST") return true;
-  if (snap.search) return true;
+  if (snap.search || snap.stats?.length) return true;
   if (Object.values(snap.facets || {}).some((arr) => Array.isArray(arr) && arr.length > 0)) return true;
   for (const [k, defVal] of Object.entries(DEFAULT_FILTERS)) {
     if (snap.scalars?.[k] !== undefined && snap.scalars[k] !== defVal) return true;
@@ -617,9 +637,12 @@ export function isNonDefaultView(snap) {
 let isApplyingViewSnapshot = false;
 
 export function persistLastViewSnapshot() {
-  if (isApplyingViewSnapshot) return;
+  // Enquanto a pagina abre, os filtros guardados ainda nao voltaram: gravar agora apagaria tudo.
+  if (isApplyingViewSnapshot || state.abrindo) return;
   const snap = captureViewSnapshot();
-  if (isNonDefaultView(snap)) {
+  snap.statsTodas = Object.fromEntries(Object.entries(state.statFilters)
+    .map(([pos, l]) => [pos, l.filter((f) => f.value !== null).map((f) => ({ ...f }))]).filter(([, l]) => l.length));
+  if (isNonDefaultView(snap) || Object.keys(snap.statsTodas).length) {
     saveLastView(snap);
   } else {
     state.lastView = null;
@@ -629,6 +652,24 @@ export function persistLastViewSnapshot() {
       // Ignore storage errors
     }
   }
+}
+
+// Devolve os filtros da ultima visita. Ao abrir outra posicao, os filtros gerais vao junto
+// e os de estatistica sao os daquela posicao, igual a trocar de aba dentro da pagina.
+export async function restaurarFiltros(snap, pos, comFuncao, refreshFn) {
+  const s = structuredClone(snap), mesma = (s.pos || "ST") === pos;
+  const uteis = (l) => (Array.isArray(l) ? l : []).filter((f) => f?.key && Number.isFinite(f.value) && (window.Nivel?.ver() || !["nivel", "potencial"].includes(f.key)));
+  const todas = s.statsTodas || { [s.pos || "ST"]: s.stats || [] };
+  for (const [p, l] of Object.entries(todas)) state.statFilters[p] = uteis(l);
+  s.stats = todas[pos] || [];
+  s.pos = pos;
+  if (!mesma) {
+    if (s.facets) s.facets.positions = [];
+    s.search = "";
+    for (const k of ["role", "customScore", "sort", "benchmark", "scatterX", "scatterY"]) delete s[k];
+  }
+  if (comFuncao) { delete s.role; delete s.customScore; }
+  await applyViewSnapshot(s, null, refreshFn);
 }
 
 export function renderSavedViewsSelect(selectedId = "") {
@@ -687,6 +728,7 @@ export async function applyViewSnapshot(snap, selectPositionFn, refreshFn) {
     if (els.maxWageCustom) els.maxWageCustom.value = String(snap.scalars?.maxWageCustom ?? "");
     syncCustomBoundInputs();
     const targetPos = snap.pos || state.pos;
+    state.statFilters[targetPos] = (snap.stats || []).filter((f) => f?.key && Number.isFinite(f.value) && (window.Nivel?.ver() || !["nivel", "potencial"].includes(f.key))).map((f) => ({ ...f }));
     if (targetPos !== state.pos && selectPositionFn) {
       await selectPositionFn(targetPos);
     }
@@ -753,6 +795,27 @@ export async function applyViewSnapshot(snap, selectPositionFn, refreshFn) {
   persistLastViewSnapshot();
 }
 
+// Qual coluna da tabela cada filtro ativo atinge.
+const COLUNA_DO_FILTRO = {
+  leagues: ["league", "club"], clubs: ["club"], positions: ["positions"], nations: ["nation"], feet: ["foot"], traits: ["traits"],
+  minMins: ["minutes"], minAge: ["age"], maxAge: ["age"], minVal: ["value"], maxVal: ["value"], minWage: ["wage"], maxWage: ["wage"],
+  contract: ["contract_end"], maxClause: ["release_clause"],
+};
+function colunasFiltradas(chips) {
+  const mapa = new Map();
+  const por = (campo, texto) => mapa.set(campo, [...(mapa.get(campo) || []), texto]);
+  for (const c of chips) {
+    if (c.relaxed) continue;
+    if (c.type === "search") por("name", c.label);
+    else if (c.type === "stat") por(c.key, c.label);
+    else if (c.facet === "statuses") { if (c.value === SEM_CLUBE.statuses) por("club", c.label); }
+    else for (const campo of COLUNA_DO_FILTRO[c.facet || c.id] || []) por(campo, c.label);
+  }
+  // O minimo de minutos padrao tambem esconde gente, mesmo sem etiqueta.
+  if (Number(els.minMins.value) > 0 && !mapa.has("minutes")) por("minutes", `Min Mins: ${els.minMins.value}+`);
+  return mapa;
+}
+
 export function renderActiveFilterChips(dataset, onRefresh) {
   const chips = [];
   const scalar = readScalarFilters();
@@ -789,7 +852,7 @@ export function renderActiveFilterChips(dataset, onRefresh) {
     chips.push({ type: "scalar", id: "minMins", label: `Min Mins: ${els.minMins.value}+` });
   }
   for (const { id, label, prefix, suffix, value } of scalar.minimums) {
-    chips.push({ type: "scalar", id, label: `${label}: ≥ ${prefix}${value.toLocaleString()}${suffix}` });
+    chips.push({ type: "scalar", id, label: `${label}: ≥ ${prefix ? formatMoney(value, id === "minWage" ? "wage" : undefined) : value.toLocaleString()}` });
   }
   const boundSpecs = [
     {
@@ -797,7 +860,7 @@ export function renderActiveFilterChips(dataset, onRefresh) {
       selectEl: els.maxAge,
       customEl: els.maxAgeCustom,
       offVal: 99,
-      offLabel: "Age Cap: Off (≤25 default)",
+      offLabel: null,
       fmtLabel: (v) => `Max Age: ≤ ${v}`,
     },
     {
@@ -805,7 +868,7 @@ export function renderActiveFilterChips(dataset, onRefresh) {
       selectEl: els.maxVal,
       customEl: els.maxValCustom,
       offVal: 999999999,
-      offLabel: "Value Cap: Off (≤£15M default)",
+      offLabel: null,
       fmtLabel: (v) => `Max Value: ≤ ${formatMoney(v)}`,
     },
     {
@@ -814,7 +877,7 @@ export function renderActiveFilterChips(dataset, onRefresh) {
       customEl: els.maxWageCustom,
       offVal: 999999999,
       offLabel: null,
-      fmtLabel: (v) => `Max Wage: ≤ ${formatMoney(v)}/wk`,
+      fmtLabel: (v) => `Max Wage: ≤ ${formatMoney(v, "wage")}`,
     },
   ];
   for (const { id, selectEl, customEl, offVal, offLabel, fmtLabel } of boundSpecs) {
@@ -831,7 +894,7 @@ export function renderActiveFilterChips(dataset, onRefresh) {
       type: "scalar",
       id,
       relaxed: isOff,
-      label: isBlankOrInvalidCustom ? `${baseLabel} (fallback)` : baseLabel,
+      label: isBlankOrInvalidCustom ? `${baseLabel}` : baseLabel,
     });
   }
   if (els.contract.value && els.contract.value !== DEFAULT_FILTERS.contract) {
@@ -866,6 +929,15 @@ export function renderActiveFilterChips(dataset, onRefresh) {
     chips.push({ type: "scalar", id: "includeHull", label: "Exclude managed club" });
   }
 
+  for (const f of state.statFilters[state.pos] || []) {
+    if (f.value === null) continue;
+    const nome = getMetricCatalog(dataset).byKey.get(f.key)?.label || f.key;
+    const v = document.documentElement.lang === "en" ? String(f.value) : String(f.value).replace(".", ",");
+    chips.push({ type: "stat", key: f.key, label: `${window.__t ? window.__t(nome) : nome} ${f.op === "min" ? "≥" : "≤"} ${v}` });
+  }
+
+  state.colunasFiltradas = colunasFiltradas(chips);
+  if (els.btnResetFilters) els.btnResetFilters.hidden = !chips.length;
   updateFilterMetaAndWarnings(chips.length, dataset);
 
   if (!chips.length) {
@@ -892,7 +964,9 @@ export function renderActiveFilterChips(dataset, onRefresh) {
     btn.addEventListener("click", () => {
       const wasFocused = document.activeElement === btn;
       let prunedClubs = 0;
-      if (chip.type === "search") {
+      if (chip.type === "stat") {
+        state.statFilters[state.pos] = state.statFilters[state.pos].filter((f) => f.key !== chip.key);
+      } else if (chip.type === "search") {
         els.search.value = "";
       } else if (chip.type === "facet") {
         state.filters[chip.facet].delete(chip.value);
@@ -974,6 +1048,7 @@ export function resetAllFilters(onRefresh) {
     document.activeElement === els.btnResetFilters ||
     Boolean(document.activeElement?.closest?.(".table-empty-placeholder"));
   els.search.value = "";
+  state.statFilters = {};
   for (const key of Object.keys(state.filters)) {
     state.filters[key].clear();
   }

@@ -14,7 +14,7 @@ import {
   clubNameOf,
   escapeHtml,
   formatPlayerValue,
-  formatStat,
+  formatStat as formatStatBase,
   getThemeColors,
   parsePlayerPositions,
   personImgUrl,
@@ -26,6 +26,12 @@ let radarResizeRaf = null;
 let progressionResizeObs = null;
 let progressionResizeRaf = null;
 
+const tr = (s) => window.__t?.(s) ?? s;
+// Texto desenhado no canvas nao passa pelo tradutor da pagina.
+const L = (pt, en) => (window.__t ? pt : en);
+const virgula = (s) => (window.__t ? String(s).replace(/(\d)\.(\d)/g, "$1,$2") : String(s));
+const formatStat = (key, val) => virgula(formatStatBase(key, val));
+const nota1 = (v) => virgula(Number(v).toFixed(1));
 export function syncScatterPresetSelect(position) {
   if (!els.scatterPreset) return;
   const presets = SCATTER_PRESETS[position] || [];
@@ -173,7 +179,7 @@ export function renderScatter(dataset, onPlayerClick) {
         pt.symbol = isShortlisted ? "roundRect" : "diamond";
         pt.symbolSize = isShortlisted ? 17 : 16;
         pt.itemStyle = {
-          color: theme.accent,
+          color: theme.own,
           borderColor: isShortlisted ? theme.positive : theme.text,
           borderWidth: 2.5,
         };
@@ -181,7 +187,7 @@ export function renderScatter(dataset, onPlayerClick) {
         pt.symbol = "roundRect";
         pt.symbolSize = 13;
         pt.itemStyle = {
-          color: theme.accent,
+          color: theme.own,
           borderColor: theme.positive,
           borderWidth: 2.5,
         };
@@ -259,8 +265,8 @@ export function renderScatter(dataset, onPlayerClick) {
           fontSize: 10,
           formatter: (param) =>
             param.data.xAxis !== undefined
-              ? `Avg ${formatStat(xKey, avgX)}`
-              : `Avg ${formatStat(yKey, avgY)}`,
+              ? `${tr("Avg")} ${formatStat(xKey, avgX)}`
+              : `${tr("Avg")} ${formatStat(yKey, avgY)}`,
         },
         data: [
           { xAxis: avgX, label: { position: xAvgLabelPos } },
@@ -284,7 +290,7 @@ export function renderScatter(dataset, onPlayerClick) {
           fontSize: 10,
           fontWeight: 700,
         },
-        data: [[{ name: "Elite Quadrant", coord: [xStart, yStart] }, { coord: [xEnd, yEnd] }]],
+        data: [[{ name: tr("Elite Quadrant"), coord: [xStart, yStart] }, { coord: [xEnd, yEnd] }]],
       }
     : undefined;
 
@@ -304,8 +310,8 @@ export function renderScatter(dataset, onPlayerClick) {
           top: "middle",
           style: {
             text: state.filtered.length
-              ? "No metric values available for current axes"
-              : "No matching players to plot — adjust filters above",
+              ? L("Ninguém tem dados nesses dois eixos", "No metric values available for current axes")
+              : L("Nenhum jogador passa nos filtros", "No matching players to plot — adjust filters above"),
             fill: theme.muted,
             font: "600 13px -apple-system, BlinkMacSystemFont, sans-serif",
           },
@@ -333,10 +339,10 @@ export function renderScatter(dataset, onPlayerClick) {
       top: isNarrowScatter ? 32 : 6,
       iconStyle: { borderColor: theme.muted },
       feature: {
-        dataZoom: { title: { zoom: "Box Zoom", back: "Undo Zoom" } },
+        dataZoom: { title: { zoom: L("Ampliar uma área", "Box Zoom"), back: L("Voltar o zoom", "Undo Zoom") } },
         myResetZoom: {
           show: true,
-          title: "Reset Zoom",
+          title: L("Restaurar o zoom", "Reset Zoom"),
           icon: "path://M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z",
           onclick: () => resetScatterZoom(),
         },
@@ -358,41 +364,39 @@ export function renderScatter(dataset, onPlayerClick) {
         if (!p) return "";
         const name = escapeHtml(playerName(p));
         const club = escapeHtml(clubNameOf(p));
-        const posStr = escapeHtml(parsePlayerPositions(p.positions).join(", ") || "—");
+        const posStr = escapeHtml(parsePlayerPositions(p.positions).map(tr).join(", ") || "—");
         return `
           <div class="scatter-tt">
             <div class="scatter-tt-head">
               <img class="scatter-tt-avatar" src="${personImgUrl(p)}" alt="">
               <div>
-                <strong>${name}</strong> (Age ${escapeHtml(p.age ?? "?")})<br>
+                <strong>${name}</strong> (${escapeHtml(p.age ?? "?")} ${L("anos", "yrs")})<br>
                 <span class="scatter-tt-club">
                   <img class="scatter-tt-crest" src="${clubImgUrl(p.club_img_id || p.club_uid, clubNameOf(p))}" alt="">
-                  ${club} · ${escapeHtml(p.league || "")}
+                  ${club} · ${escapeHtml(tr(p.league || ""))}
                 </span>
               </div>
             </div>
-            <div>Pos: ${posStr} · Mins: ${escapeHtml(p.minutes ?? "—")}</div>
+            <div>${posStr} · ${L("Minutos", "Mins")}: ${escapeHtml(p.minutes ?? "—")}</div>
             <div>
-              ${escapeHtml(xMeta.label)}: <strong>${formatStat(xKey, p[xKey])}</strong><br>
-              ${escapeHtml(yMeta.label)}: <strong>${formatStat(yKey, p[yKey])}</strong>
+              ${escapeHtml(tr(xMeta.label))}: <strong>${formatStat(xKey, p[xKey])}</strong><br>
+              ${escapeHtml(tr(yMeta.label))}: <strong>${formatStat(yKey, p[yKey])}</strong>
             </div>
-            <div>Value: ${escapeHtml(formatPlayerValue(p))} · ${escapeHtml(scoreTooltipLabel)}: <strong>${
+            <div>${L("Valor", "Value")}: ${escapeHtml(formatPlayerValue(p))} · ${escapeHtml(scoreTooltipLabel === "Score" ? L("Nota", "Score") : tr(scoreTooltipLabel))}: <strong>${
               p.active_score != null && Number.isFinite(Number(p.active_score))
-                ? Number(p.active_score).toFixed(1)
+                ? nota1(p.active_score)
                 : "—"
             }</strong>${
               p.proj_active_score != null && Number.isFinite(Number(p.proj_active_score))
-                ? ` · Proj${p.proj_active_target ? ` (${escapeHtml(p.proj_active_target)})` : ""}: <strong>${Number(
-                    p.proj_active_score
-                  ).toFixed(1)}</strong>${
+                ? ` · ${L("Projeção", "Proj")}${p.proj_active_target ? ` (${escapeHtml(p.proj_active_target)})` : ""}: <strong>${nota1(p.proj_active_score)}</strong>${
                     p.proj_active_delta != null && Number(p.proj_active_delta) !== 0
-                      ? ` (${Number(p.proj_active_delta) > 0 ? "+" : ""}${Number(p.proj_active_delta).toFixed(1)})`
+                      ? ` (${Number(p.proj_active_delta) > 0 ? "+" : ""}${nota1(p.proj_active_delta)})`
                       : ""
                   }${
                     p.proj_active_is_proxy || p.league_tier === "other"
-                      ? ` <span class="scatter-tt-proxy">(Proxy${
+                      ? ` <span class="scatter-tt-proxy">(${L("força da liga estimada", "Proxy")}${
                           (p.proj_active_eff_rep ?? p.league_rep_proxy) != null
-                            ? ` Est. ~${Math.round(Number(p.proj_active_eff_rep ?? p.league_rep_proxy))}`
+                            ? ` ~${Math.round(Number(p.proj_active_eff_rep ?? p.league_rep_proxy))}`
                             : ""
                         })</span>`
                       : ""
@@ -400,12 +404,12 @@ export function renderScatter(dataset, onPlayerClick) {
                 : ""
             }${
               p.tracking_reliable === false || p.proj_active_tracking_reliable === false
-                ? ` · <span class="scatter-tt-quickme">Partial Quick-ME</span>`
+                ? ` · <span class="scatter-tt-quickme">${L("Estatísticas incompletas", "Partial Quick-ME")}</span>`
                 : ""
             }${
-              params?.data?.isBench ? ` · <strong>★ Benchmark</strong>` : ""
+              params?.data?.isBench ? ` · <strong>★ ${L("Referência", "Benchmark")}</strong>` : ""
             }${
-              params?.data?.isShortlisted ? ` · <strong style="color:${theme.positive}">★ Shortlisted</strong>` : ""
+              params?.data?.isShortlisted ? ` · <strong style="color:${theme.positive}">★ ${L("Observado", "Shortlisted")}</strong>` : ""
             }</div>
           </div>
         `;
@@ -413,7 +417,7 @@ export function renderScatter(dataset, onPlayerClick) {
     },
     xAxis: {
       type: "value",
-      name: xMeta.label,
+      name: tr(xMeta.label),
       nameLocation: "middle",
       nameGap: 28,
       nameTextStyle: { color: theme.text, fontWeight: 700, fontSize: 12 },
@@ -423,7 +427,7 @@ export function renderScatter(dataset, onPlayerClick) {
     },
     yAxis: {
       type: "value",
-      name: yMeta.label,
+      name: tr(yMeta.label),
       nameLocation: "middle",
       nameGap: 44,
       nameTextStyle: { color: theme.text, fontWeight: 700, fontSize: 12 },
@@ -433,7 +437,7 @@ export function renderScatter(dataset, onPlayerClick) {
     },
     series: [
       {
-        name: "Target Pool",
+        name: tr("Target Pool"),
         type: "scatter",
         large: true,
         largeThreshold: 2000,
@@ -453,7 +457,7 @@ export function renderScatter(dataset, onPlayerClick) {
         emphasis: { scale: 1.35 },
         symbol: "diamond",
         symbolSize: (val, params) => params?.data?.symbolSize || (params?.data?.isBench ? 16 : 12),
-        itemStyle: { color: theme.accent, opacity: 1 },
+        itemStyle: { color: theme.own, opacity: 1 },
         label: {
           show: true,
           position: "top",
@@ -462,7 +466,7 @@ export function renderScatter(dataset, onPlayerClick) {
             const name = playerName(params?.data?.player);
             return params?.data?.isBench ? `★ ${name}` : name;
           },
-          color: theme.accent,
+          color: theme.own,
           backgroundColor: theme.surface,
           borderColor: theme.border,
           borderWidth: 0.5,
@@ -478,7 +482,7 @@ export function renderScatter(dataset, onPlayerClick) {
         markArea: markOwnerIdx === 1 ? markArea : undefined,
       },
       {
-        name: "Shortlisted",
+        name: tr("Shortlisted"),
         type: "scatter",
         large: false,
         emphasis: { scale: 1.35 },
@@ -547,7 +551,8 @@ function formatOrdinal(n) {
 }
 
 function formatRadarScaleValue(pct, method) {
-  if (pct === null || pct === undefined) return "n/a";
+  if (pct === null || pct === undefined) return L("sem dado", "n/a");
+  if (window.__t && method !== "zscore" && method !== "minmax") return `${pct}`;
   if (method === "zscore") return `${pct} (Z)`;
   if (method === "minmax") return `${pct} (MM)`;
   return formatOrdinal(pct);
@@ -587,7 +592,7 @@ export function renderRadar(player, compareInput, dataset, baseline, clubLabelOr
     if (missingFor.length === 0) {
       plotted.push({ metric: m, origIdx: idx });
     } else if (missingFor.length < allPlotted.length) {
-      partialNotes.push(`${m.label} (${missingFor.join(", ")})`);
+      partialNotes.push(`${tr(m.label)} (${missingFor.join(", ")})`);
     } else {
       excludedMetrics.push(m);
     }
@@ -598,29 +603,29 @@ export function renderRadar(player, compareInput, dataset, baseline, clubLabelOr
   const methodLabel = activeMeta?.methodLabel || METHOD_LABELS[method] || "Percentile";
 
   const indicators = plotted.map(({ metric }) => ({
-    name: metric.label.replace(" / 90", ""),
+    name: tr(metric.label).replace(" / 90", ""),
     min: 0,
     max: 100,
   }));
 
   if (els.dialogRadarNote) {
     const notes = [];
-    if (truncated) notes.push(`Radar shows ${metrics.length} of ${totalCount} metrics. See all metrics below.`);
+    if (truncated) notes.push(L(`O gráfico mostra ${metrics.length} de ${totalCount} estatísticas. Veja todas abaixo.`, `Radar shows ${metrics.length} of ${totalCount} metrics. See all metrics below.`));
     if (!plotted.length) {
-      notes.push("Unavailable metrics: no radar metrics have data for all plotted player(s) (never replaced with 0).");
+      notes.push(tr("No statistic has data for all the players compared."));
       if (partialNotes.length) {
-        notes.push(`Partially unavailable axes excluded: ${partialNotes.slice(0, 3).join("; ")}${partialNotes.length > 3 ? ` (+${partialNotes.length - 3} more)` : ""}.`);
+        notes.push(`${tr("Left out for missing data:")} ${partialNotes.slice(0, 3).join("; ")}${partialNotes.length > 3 ? ` (+${partialNotes.length - 3})` : ""}.`);
       }
     } else {
       if (excludedMetrics.length) {
-        notes.push(`Unavailable metrics excluded from radar (no data): ${excludedMetrics.map((m) => m.label).join(", ")}.`);
+        notes.push(`${tr("Left out for missing data:")} ${excludedMetrics.map((m) => tr(m.label)).join(", ")}.`);
       }
       if (partialNotes.length) {
-        notes.push(`Excluded from radar (unavailable: ${partialNotes.slice(0, 3).join("; ")}${partialNotes.length > 3 ? ` (+${partialNotes.length - 3} more)` : ""}; never coerced to 0 — see metrics below).`);
+        notes.push(`${tr("Left out for missing data:")} ${partialNotes.slice(0, 3).join("; ")}${partialNotes.length > 3 ? ` (+${partialNotes.length - 3})` : ""}.`);
       }
     }
     if (method !== "percentile") {
-      notes.push(`Scale: ${methodLabel} (0–100).`);
+      notes.push(`${L("Escala", "Scale")}: ${tr(methodLabel)} (0–100).`);
     }
     if (notes.length) {
       els.dialogRadarNote.textContent = notes.join(" ");
@@ -640,7 +645,7 @@ export function renderRadar(player, compareInput, dataset, baseline, clubLabelOr
             left: "center",
             top: "middle",
             style: {
-              text: "No shared available metrics for radar",
+              text: tr("No shared available metrics for radar"),
               fill: theme.muted,
               font: "600 12px -apple-system, BlinkMacSystemFont, sans-serif",
             },
@@ -714,7 +719,7 @@ export function renderRadar(player, compareInput, dataset, baseline, clubLabelOr
             const raw = formatStat(m.key, entry.player[m.key]);
             const pct = entry.pcts?.[i];
             const pctStr = formatRadarScaleValue(pct, method);
-            return `<div style="display:flex;justify-content:space-between;gap:12px"><span>${escapeHtml(m.label)}</span><strong>${escapeHtml(raw)} <span style="opacity:.75">(${pctStr})</span></strong></div>`;
+            return `<div style="display:flex;justify-content:space-between;gap:12px"><span>${escapeHtml(tr(m.label))}</span><strong>${escapeHtml(raw)} <span style="opacity:.75">(${pctStr})</span></strong></div>`;
           });
           return `<div style="min-width:210px"><strong>${escapeHtml(entry.name)}</strong><div style="margin-top:4px;font-size:11px">${lines.join("")}</div></div>`;
         },
@@ -955,8 +960,8 @@ export async function renderPlayerProgression(player, position, season, openToke
 
   const m1BaseLabel = catalog?.byKey.get(m1Key)?.label || fallbackLabels[m1Key] || m1Key;
   const m2BaseLabel = m2Key ? catalog?.byKey.get(m2Key)?.label || fallbackLabels[m2Key] || m2Key : "";
-  const m1Label = `${m1BaseLabel}${isLowerBetter(m1Key) ? " ↓" : ""}`;
-  const m2Label = m2BaseLabel ? `${m2BaseLabel}${isLowerBetter(m2Key) ? " ↓" : ""}` : "";
+  const m1Label = `${tr(m1BaseLabel)}${isLowerBetter(m1Key) ? " ↓" : ""}`;
+  const m2Label = m2BaseLabel ? `${tr(m2BaseLabel)}${isLowerBetter(m2Key) ? " ↓" : ""}` : "";
 
   const scalar = readScalarFilters();
   const isCustomScore = Boolean(
@@ -978,7 +983,7 @@ export async function renderPlayerProgression(player, position, season, openToke
       ? `${roleInfo.label} Score`
       : "Overall Score";
   const methodTag = activeMeta?.method && activeMeta.method !== "percentile" ? ` (${activeMeta.methodLabel})` : "";
-  const scoreLabel = `${baseScoreLabel}${methodTag}`;
+  const scoreLabel = `${tr(baseScoreLabel)}${methodTag}`;
 
   const numOrNull = (val) =>
     val !== null && val !== undefined && val !== "" && Number.isFinite(Number(val)) ? Number(val) : null;
@@ -997,7 +1002,7 @@ export async function renderPlayerProgression(player, position, season, openToke
   const xLabels = history.map((h) => h.season);
   const showCmpSeries = Boolean(primaryCmp && cmpHistory.size >= 1);
   if (showCmpSeries && compareArr.length > 1) {
-    setProgressionNote(`Progression compares primary selection (${playerName(primaryCmp)}) only.`);
+    setProgressionNote(L(`A evolução compara só com ${playerName(primaryCmp)}.`, `Progression compares primary selection (${playerName(primaryCmp)}) only.`));
   } else {
     setProgressionNote("");
   }
@@ -1007,7 +1012,7 @@ export async function renderPlayerProgression(player, position, season, openToke
     ? m1Label
     : isPctMetric(m1Key) && (!m2Key || isPctMetric(m2Key))
       ? "%"
-      : "Per-90";
+      : L("Por 90 min", "Per-90");
 
   state.progressionChart.setOption(
     {
@@ -1034,15 +1039,15 @@ export async function renderPlayerProgression(player, position, season, openToke
           const secondPart = m2Key ? ` · ${escapeHtml(m2Label)}: ${formatStat(m2Key, r[m2Key])}` : "";
           const cmpRow = cmpHistory.get(item.season);
           const cmpSecond = cmpRow && m2Key ? ` · ${escapeHtml(m2Label)}: ${formatStat(m2Key, cmpRow[m2Key])}` : "";
-          const cmpNote = compareArr.length > 1 ? " (primary)" : "";
+          const cmpNote = compareArr.length > 1 ? L(" (principal)", " (primary)") : "";
           const cmpPart = cmpRow
             ? `<br><span style="color:${theme.compare3}">vs ${escapeHtml(playerName(primaryCmp))}${cmpNote}: ${formatStat(m1Key, cmpRow[m1Key])}${cmpSecond}</span>`
             : "";
           const rawScore = seasonScores[idx];
-          const scoreText = rawScore !== null ? rawScore.toFixed(1) : "—";
+          const scoreText = rawScore !== null ? nota1(rawScore) : "—";
           return `
             <strong>${escapeHtml(item.season)}</strong> (${escapeHtml(clubNameOf(r))})<br>
-            Mins: ${r.minutes ?? "—"} · Avg Rating: <strong>${escapeHtml(formatStat("avg_rating", r.avg_rating))}</strong><br>
+            ${L("Minutos", "Mins")}: ${r.minutes ?? "—"} · ${L("Nota média", "Avg Rating")}: <strong>${escapeHtml(formatStat("avg_rating", r.avg_rating))}</strong><br>
             ${escapeHtml(m1Label)}: ${formatStat(m1Key, r[m1Key])}${secondPart}<br>
             ${escapeHtml(scoreLabel)}: <strong>${scoreText}</strong>${cmpPart}
           `;
@@ -1065,7 +1070,7 @@ export async function renderPlayerProgression(player, position, season, openToke
         },
         {
           type: "value",
-          name: "Score",
+          name: L("Nota", "Score"),
           min: 0,
           max: 100,
           nameGap: 12,

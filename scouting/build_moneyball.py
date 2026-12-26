@@ -6,15 +6,21 @@ import argparse
 import bisect
 import csv
 import fcntl
+import gc
+import gzip
 from contextlib import contextmanager
 import json
 import math
 import os
+import pickle
 import re
 import shutil
 import statistics
 import struct
+import subprocess
 import tempfile
+import threading
+import time
 import warnings
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
@@ -50,6 +56,7 @@ _LNC_LINE_RE = re.compile(
 _SUPPORTED_LNC_LANGS = frozenset({"", "english", "8"})
 
 MIN_MINUTES_DATASET = 450
+MIN_MINUTES_OWN_CLUB = 90
 MIN_MINUTES_BASELINE = 900
 
 POSITION_GROUPS: dict[str, tuple[str, ...]] = {
@@ -654,6 +661,22 @@ def _find_lang_db_in_ver(ver_dir: Path) -> Path | None:
     return None
 
 
+def _steam_fm27_dir() -> Path:
+    """FM27 folder in the default Steam library or in any other library Steam knows about."""
+    if DEFAULT_FM27_INSTALL_DIR.exists():
+        return DEFAULT_FM27_INSTALL_DIR
+    steamapps = DEFAULT_FM27_INSTALL_DIR.parent.parent
+    try:
+        listed = (steamapps / "libraryfolders.vdf").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return DEFAULT_FM27_INSTALL_DIR
+    for raw in re.findall(r'"path"\s+"([^"]+)"', listed):
+        found = Path(raw.replace("\\\\", "\\")) / "steamapps" / "common" / DEFAULT_FM27_INSTALL_DIR.name
+        if found.exists():
+            return found
+    return DEFAULT_FM27_INSTALL_DIR
+
+
 def _resolve_fm27_lang_db() -> tuple[Path | None, Path | None]:
     env_db = os.environ.get("FM27_DB_DIR", "").strip()
     env_install = os.environ.get("FM27_INSTALL_DIR", "").strip()
@@ -662,7 +685,7 @@ def _resolve_fm27_lang_db() -> tuple[Path | None, Path | None]:
     elif env_install:
         base = Path(env_install).expanduser()
     else:
-        base = DEFAULT_FM27_INSTALL_DIR
+        base = _steam_fm27_dir()
 
     if not base.exists():
         return None, None
@@ -2702,6 +2725,789 @@ def _live_context(players, clubs, stats, tables, team_tables, consistency, posse
     return result
 
 
+# Atributos que o FM mostra na ficha. Os ocultos ficam de fora de proposito.
+_VISIBLE_ATTRS = (
+    "crossing dribbling finishing heading long_shots marking off_the_ball passing tackling vision first_touch technique "
+    "flair corners teamwork work_rate acceleration strength stamina pace jumping_reach leadership balance bravery "
+    "aggression agility natural_fitness determination composure concentration anticipation decisions positioning"
+).split()
+_VISIBLE_GK_ATTRS = ("handling aerial_reach command_of_area communication kicking throwing one_on_ones reflexes "
+                     "rushing_out punching").split()
+_FIT_GROUPS = {"GK": ("GK",), "DC": ("DC",), "LAT": ("DL", "DR", "WBL", "WBR"), "DM": ("DM",), "MC": ("MC",),
+               "MEIA": ("ML", "MR", "AML", "AMR"), "AMC": ("AMC",), "STC": ("STC",)}
+
+
+def _fit_ruler(players: Iterable[Any], managed_uid: str, managed_rep: float) -> dict[str, dict[str, list[float]]]:
+    """Media e desvio de cada atributo visivel por posicao, em clubes de reputacao parecida com a minha."""
+    if not managed_rep:
+        return {}
+    code_group = {c: g for g, codes in _FIT_GROUPS.items() for c in codes}
+    acc: dict[str, dict[str, list[float]]] = {g: defaultdict(lambda: [0, 0.0, 0.0]) for g in _FIT_GROUPS}
+    for pl in players:
+        rep = getattr(pl, "club_reputation", None)  # registro incompleto nao entra na regua
+        if not rep or abs(rep - managed_rep) > managed_rep * 0.15 or str(pl.club_uid) == managed_uid or getattr(pl, "team_slot", 0):
+            continue
+        groups = {code_group[c] for c in (pl.natural_positions or ()) if c in code_group}
+        if not groups or getattr(pl, "attributes", None) is None:
+            continue
+        for g in groups:
+            for name in (*_VISIBLE_ATTRS, *(_VISIBLE_GK_ATTRS if g == "GK" else ())):
+                v = getattr(pl.attributes, name, None)
+                if v is not None:
+                    cell = acc[g][name]
+                    cell[0] += 1
+                    cell[1] += v
+                    cell[2] += v * v
+    out: dict[str, dict[str, list[float]]] = {}
+    for g, cells in acc.items():
+        out[g] = {name: [round(s / n, 2), round(max(max(q / n - (s / n) ** 2, 0) ** 0.5, 1.0), 2)]
+                  for name, (n, s, q) in cells.items() if n >= 30}
+    return out
+
+
+def _fit_profile(pl: Any) -> dict[str, Any]:
+    """O que a analise de encaixe usa de um jogador do meu elenco: so o que o FM mostra na tela."""
+    attrs, pos = pl.attributes, pl.positions
+    gk = "GK" in (pl.natural_positions or ())
+    codes = [c for codes in _FIT_GROUPS.values() for c in codes]
+    level = lambda v: 3 if v >= 18 else 2 if v >= 14 else 1 if v >= 9 else 0
+    cond = getattr(pl, "raw_condition", None)
+    return {
+        "attrs": {n: getattr(attrs, n) for n in (*_VISIBLE_ATTRS, *(_VISIBLE_GK_ATTRS if gk else ()))} if attrs else {},
+        "pos": {c: level(getattr(pos, c.lower(), 0) or 0) for c in codes} if pos else {},
+        "tracos": [t.label.name for t in (pl.traits or ()) if getattr(t.label, "raw", 0) != -1 and t.label.name != "UNKNOWN"],
+        "pe_esq": pl.left_foot, "pe_dir": pl.right_foot,
+        "condicao": round(cond / 100) if isinstance(cond, (int, float)) else None,
+        "suspenso": bool(getattr(pl, "suspensions", None)),
+        "intensidade": getattr(pl, "individual_training_intensity", None),
+        "prof": getattr(getattr(pl, "personality", None), "professionalism", None),
+        "moral": getattr(pl, "raw_morale", None),
+        "pe_fraco": bool(getattr(pl, "weaker_foot_training", False)),
+        "ritmo": round(pl.raw_match_sharpness / 100) if isinstance(getattr(pl, "raw_match_sharpness", None), (int, float)) else None,
+    }
+
+
+def _own_bans(players: Iterable[Any], club: Any, fixtures: Iterable[Any], comps: Mapping[int, Any],
+              today: date) -> dict[str, dict[str, Any]]:
+    """Suspensoes do elenco: em qual competicao valem e se atingem o proximo jogo do time principal."""
+    team = next(t.team_id for t in club.teams)
+    games = sorted((f for f in fixtures if not f.played and f.date and f.date >= today
+                    and team in (f.home_team_id, f.away_team_id)), key=lambda f: f.date)
+    out: dict[str, dict[str, Any]] = {}
+    for pl in players:
+        bans = getattr(pl, "suspensions", None)
+        if not bans or pl.club_uid != club.uid:
+            continue
+        rows = []
+        for ban in bans:
+            cid = ban.competition_id
+            game = next((g for g in games if cid is None or g.competition_id == cid), None)
+            home = game is not None and game.home_team_id == team
+            comp = comps.get(cid) if cid is not None else None
+            rows.append({
+                "desde": ban.issued_date.isoformat(), "todas": cid is None,
+                "competicao": getattr(comp, "name", None),
+                "jogo": game.date.isoformat() if game else None,
+                "rival": ((game.away_club_short_name or game.away_club_name) if home
+                          else (game.home_club_short_name or game.home_club_name)) if game else None,
+                "agora": bool(cid is None or (games and games[0].competition_id == cid)),
+            })
+        out[str(pl.uid)] = {"suspensoes": rows, "suspenso": any(row["agora"] for row in rows)}
+    return out
+
+
+# Nesta versao do FM a intensidade individual fica no mesmo lugar das anteriores,
+# mas o fmsave so a entrega nas versoes que ele ja conferiu.
+try:
+    from fmsave.readers import players as _fm_players
+
+    _fm_individual = _fm_players._individual_training
+    _fm_players._individual_training = lambda db, start, person, *, has_verified_intensity: _fm_individual(
+        db, start, person, has_verified_intensity=True)
+except (ImportError, AttributeError):
+    pass
+
+_WEEK_RE = re.compile(rb"\x0c(....)\x01((?:\x04.{6}\x00){7})(....)", re.S)
+_COACH_AREAS = ("FISICO", "GOLEIROS", "DEF_TATICO", "DEF_TECNICO", "POSSE_TATICO", "POSSE_TECNICO",
+                "ATQ_TATICO", "ATQ_TECNICO", "BOLA_PARADA")
+
+
+def _parse_training(data: bytes, team_id: int, today: date) -> dict[str, Any] | None:
+    """Semanas e treinadores de um time, lidos da secao de treino do save."""
+    at, coaches, start, total = -1, [], None, 0
+    while (at := data.find(struct.pack("<IB", team_id, 2), at + 1)) >= 0:
+        n = struct.unpack_from("<I", data, at + 5)[0]
+        end = at + 9 + 14 * n
+        if n > 60 or end + 5 > len(data) or any(data[at + 9 + 14 * i] != 5 for i in range(n)):
+            continue
+        total = struct.unpack_from("<I", data, end)[0]
+        if 0 < total < 400 and data[end + 4] == 0x0C:
+            coaches = [struct.unpack_from("<I9B", data, at + 10 + 14 * i) for i in range(n)]
+            start = end + 4
+            break
+    if start is None:
+        return None
+    weeks, last = [], None
+    for m in _WEEK_RE.finditer(data, start):
+        if len(weeks) >= total:
+            break
+        day, year = struct.unpack("<HH", m[1])
+        try:
+            monday = date(year, 1, 1) + timedelta(days=(day & 511) - 1)
+        except ValueError:
+            continue
+        if last is not None and monday - last != timedelta(days=7):
+            if weeks:
+                break
+            continue
+        last = monday
+        size = struct.unpack("<I", m[3])[0]
+        name = data[m.end():m.end() + size].decode("utf-8", "replace") if size < 200 else ""
+        weeks.append({"inicio": monday.isoformat(), "nome": name,
+                      "dias": [list(struct.unpack_from("<3H", m[2], 8 * i + 1)) for i in range(7)]})
+    lo, hi = (today - timedelta(days=42)).isoformat(), (today + timedelta(days=35)).isoformat()
+    return {"semanas": [w for w in weeks if lo <= w["inicio"] <= hi],
+            "treinadores": [{"sel": c[0], "areas": [_COACH_AREAS[i] for i, v in enumerate(c[1:]) if v]} for c in coaches]}
+
+
+def _parse_player_training(data: bytes, index_by_uid: Mapping[str, int]) -> dict[str, dict[str, Any]]:
+    """Ficha de treino de cada jogador meu: notas das ultimas semanas, vaga da tatica que treina e grupo de mentoria.
+
+    O save aponta o jogador pelo indice dele mais um. O foco individual de atributo nao foi localizado.
+    """
+    uid_by_ref = {i + 1: uid for uid, i in index_by_uid.items()}
+    out: dict[str, dict[str, Any]] = {uid: {} for uid in index_by_uid}
+    word = struct.Struct("<I").unpack_from
+    for ref, uid in uid_by_ref.items():
+        key, at = struct.pack("<I", ref), -1
+        while (at := data.find(key, at + 1)) >= 0:
+            if at + 8 > len(data):
+                break
+            n = word(data, at + 5)[0] if at + 9 <= len(data) else 0
+            if data[at + 4] == 1 and 0 < n <= 8 and at + 9 + 4 * n <= len(data):
+                marks = struct.unpack_from(f"<{n}f", data, at + 9)
+                if all(v == 0 or 1 <= v <= 10 for v in marks) and any(marks):
+                    out[uid]["notas"] = [round(v, 1) or None for v in marks]
+            n = word(data, at + 4)[0]
+            if 0 < n <= 60 and at + 8 + 23 * n <= len(data):
+                rows = [struct.unpack_from("<4H", data, at + 8 + 23 * i) for i in range(n)]
+                if all(2000 < r[1] < 2200 and 1 <= r[0] & 511 <= 366 for r in rows) and rows[-1][3] & 255 < 11:
+                    out[uid]["vaga"] = rows[-1][3] & 255
+            # Grupo de mentoria: a quantidade seguida dos jogadores, um atras do outro.
+            if at >= 4 and 2 <= (n := word(data, at - 4)[0]) <= 20 and at + 4 * n <= len(data):
+                members = struct.unpack_from(f"<{n}I", data, at)
+                if len(set(members)) == n and all(m in uid_by_ref for m in members):
+                    for m in members:
+                        out[uid_by_ref[m]]["mentoria"] = [uid_by_ref[x] for x in members if x != m]
+    return out
+
+
+def _own_training(career_save: Any, club: Any, today: date, staff_job: Any = None) -> dict[str, Any]:
+    """Calendario de treino do time principal e quem treina cada area."""
+    try:
+        team_id = next(t.team_id for t in club.teams)
+        ctx = career_save._context
+        with ctx.section("training_man") as raw:
+            data = bytes(raw)
+        out = _parse_training(data, team_id, today)
+        if out is None:
+            return {}
+        try:
+            records = ctx.player_records()
+            own = [p.uid for p in career_save.players() if club.uid in (p.club_uid, getattr(p, "team_club_uid", None))]
+            out["jogadores"] = _parse_player_training(data, {
+                str(u): records.pindexes[records.position_by_uid[u]] for u in own if u in records.position_by_uid})
+        except Exception:
+            out["jogadores"] = {}
+    except Exception as exc:  # o painel segue sem a parte de treino
+        return {"erro": f"{type(exc).__name__}: {exc}"}
+    try:
+        from fmsave._layouts import StaffLayout, find_layout
+        from fmsave.readers.staff import resolve_staff_uids
+
+        info = career_save.info
+        human = next(iter(career_save.managed_clubs()), None)
+        staff = {s.uid: s for s in (staff_job() if staff_job else career_save.staff()) if s.club_uid == club.uid}
+        try:
+            from fmsave._save import MANAGED_HUMAN_SELECTOR_CACHE_KEY
+
+            me = ctx.cached_value(MANAGED_HUMAN_SELECTOR_CACHE_KEY)
+        except Exception:
+            me = None
+        with ctx.section("game_db") as db:
+            layout = find_layout(StaffLayout, "game_db", info.section_schemas.get("game_db"), info.build).layout
+            uids = resolve_staff_uids(db, {c["sel"] for c in out["treinadores"]}, ctx.player_records(), layout)
+        for c in out["treinadores"]:
+            sel = c.pop("sel")
+            person = staff.get(human.manager_staff_uid if human and sel == me else uids.get(sel))
+            c["nome"] = person.name if person else None
+            c["cargo"] = person.job.label.name if person and person.job else None
+            at = person.attributes if person else None
+            c["attrs"] = {k: round(v / 5) for k in ("fitness", "goalkeeping", "attacking", "defending", "possession", "tactical", "technical", "set_pieces")
+                          if (v := getattr(at, k, None)) is not None}
+            c["voce"] = bool(person and human and person.uid == human.manager_staff_uid)
+    except Exception:
+        for c in out["treinadores"]:
+            c.pop("sel", None)
+    return out
+
+
+def _scores_by_rival(fixtures: Iterable[Any], since: date) -> dict[tuple[Any, Any], list[int]]:
+    """Placar de cada jogo pela data e pelo time adversario: [gols de quem o enfrentou, gols dele]."""
+    out: dict[tuple[Any, Any], list[int]] = {}
+    for f in fixtures:
+        if f.played and f.date and f.date >= since and None not in (f.home_goals, f.away_goals):
+            out[f.date, f.home_team_id] = [f.away_goals, f.home_goals]
+            out[f.date, f.away_team_id] = [f.home_goals, f.away_goals]
+    return out
+
+
+# Regras gerais de evolucao e de nota: medidas no save e refeitas sozinhas conforme o jogo avanca.
+_RULE_MIN_DAYS = 14
+_RULE_MIN_PLAYERS = 300
+_RULE_MIN_RATINGS = 150
+_MINUTE_BANDS = (0, 90, 180, 300, 450)  # minutos por 30 dias; a ultima faixa e aberta
+
+
+def _world_reading(players: Iterable[Any], season_stats: Iterable[Any]) -> dict[str, list[Any]]:
+    """Um numero por jogador do save: [idade, nivel, potencial, minutos, goleiro, profissionalismo, determinacao, moral]."""
+    minutes: dict[Any, int] = {}
+    for r in season_stats:
+        if str(getattr(r.kind, "value", r.kind)) == "overall":
+            minutes[r.player_uid] = minutes.get(r.player_uid, 0) + (r.minutes or 0)
+    out = {}
+    for p in players:
+        ability = getattr(p, "ability", None)
+        now, peak = getattr(ability, "current", None), getattr(ability, "potential", None)
+        if now and peak and p.age and p.club_uid:
+            out[str(p.uid)] = [p.age, now, peak, minutes.get(p.uid, 0), int("GK" in (p.natural_positions or ())),
+                               getattr(getattr(p, "personality", None), "professionalism", None),
+                               getattr(getattr(p, "attributes", None), "determination", None), getattr(p, "raw_morale", None)]
+    return out
+
+
+def _growth_sums(old: Mapping[str, list[Any]], new: Mapping[str, list[Any]], days: int) -> dict[str, list[int]]:
+    """Soma por grupo, [jogadores, quanto cresceram], de quem ainda tinha espaco para crescer."""
+    sums: dict[str, list[int]] = {}
+    for uid, (age, now, peak, mins, gk, prof, det, morale) in old.items():
+        after = new.get(uid)
+        if after is None or peak - now < 10:
+            continue
+        played = after[3] - mins if after[3] >= mins else after[3]  # temporada nova zera os minutos
+        keys = [f"{'gol' if gk else 'linha'}:{age}"]
+        if 19 <= age <= 24:
+            for name, v, low, high in (("prof", prof, 7, 15), ("det", det, 5, 15), ("moral", morale, 6, 16)):
+                if v is not None and (v <= low or v >= high):
+                    keys.append(f"{name}:{'pouco' if v <= low else 'muito'}")
+        if 19 <= age <= 26:
+            rate = played * 30 / days
+            band = sum(rate >= b for b in _MINUTE_BANDS[1:]) + 1 if played else 0
+            keys.append(f"min{'19' if age <= 20 else '21' if age <= 23 else '24'}:{band}")
+        for k in keys:
+            row = sums.setdefault(k, [0, 0])
+            row[0] += 1
+            row[1] += after[1] - now
+    return sums
+
+
+def _least_squares(rows: list[list[float]], ys: list[float]) -> list[float]:
+    n = len(rows[0])
+    m = [[sum(a[i] * a[j] for a in rows) + (1e-6 if i == j else 0) for j in range(n)] + [sum(a[i] * y for a, y in zip(rows, ys))]
+         for i in range(n)]
+    for i in range(n):
+        p = max(range(i, n), key=lambda k: abs(m[k][i]))
+        m[i], m[p] = m[p], m[i]
+        for k in range(n):
+            if k != i:
+                q = m[k][i] / m[i][i]
+                m[k] = [u - q * v for u, v in zip(m[k], m[i])]
+    return [m[i][n] / m[i][i] for i in range(n)]
+
+
+def _rating_rows(match_rows: Iterable[Any], scores: Mapping[tuple[Any, Any], list[int]], since: date) -> dict[str, list[Any]]:
+    """Atuacoes com nota e placar: setor, nota, gols, assistencias, gols do time, sofridos, passes certos e errados, veio do banco."""
+    out = {}
+    for m in match_rows:
+        if not m.date or m.date < since or not m.rating or (m.minutes or 0) < 20 or not getattr(m, "position", None):
+            continue
+        score = scores.get((m.date, m.opponent_team_id))
+        if not score:
+            continue
+        pos = m.position.label.name
+        sector = "GK" if pos == "GOALKEEPER" else "D" if pos.startswith(("DEFENDER", "WING")) else "O"
+        done = m.passes_completed or 0
+        out[f"{m.player_uid}|{m.date.isoformat()}"] = [sector, m.rating, m.goals or 0, m.assists or 0, *score, done,
+                                                       (m.passes_attempted or 0) - done, int(m.entered_at_minute is not None)]
+    return out
+
+
+def _rating_weights(rows: Iterable[list[Any]]) -> dict[str, dict[str, float]]:
+    """Quanto cada coisa move a nota do jogo, por setor. Setor com poucas atuacoes fica de fora."""
+    out = {}
+    by_sector: dict[str, list[list[Any]]] = {}
+    for r in rows:
+        by_sector.setdefault(r[0], []).append(r)
+    for sector, group in by_sector.items():
+        if len(group) < _RULE_MIN_RATINGS:
+            continue
+        b = _least_squares([[1, g, a, gf > ga, gf < ga, ga, gf - g, ok, bad, sub] for _, _, g, a, gf, ga, ok, bad, sub in group],
+                           [r[1] for r in group])
+        clamp = lambda v, lo, hi: round(max(lo, min(hi, v)), 4)
+        out[sector] = {"gol": clamp(b[1], 0, 1.5), "ast": clamp(b[2], 0, 1.5), "sofrido": clamp(b[5], -0.6, 0),
+                       "certo": clamp(b[7], 0, 0.03), "errado": clamp(b[8], -0.05, 0), "n": len(group)}
+    return out
+
+
+def _update_rules(store: Path, today: str, world: Mapping[str, list[Any]], ratings: Mapping[str, list[Any]]) -> dict[str, Any]:
+    """Soma o periodo novo ao que ja foi medido. So a ultima leitura do mundo fica guardada; as antigas viram somas."""
+    try:
+        with gzip.open(store, "rt", encoding="utf-8") as f:
+            saved = json.load(f)
+    except (OSError, ValueError, EOFError):
+        saved = {}
+    periods = saved.setdefault("periodos", [])
+    saved["atuacoes"] = {**(saved.get("atuacoes") or {}), **ratings}
+    base = saved.get("base")
+    if world:
+        if not base:
+            saved["base"] = {"data": today, "jogadores": world}
+        else:
+            days = (date.fromisoformat(today) - date.fromisoformat(base["data"])).days
+            if days >= _RULE_MIN_DAYS:
+                periods.append({"de": base["data"], "ate": today, "dias": days, "somas": _growth_sums(base["jogadores"], world, days),
+                                "jogadores": sum(u in world for u in base["jogadores"])})
+                saved["base"] = {"data": today, "jogadores": world}
+    store.parent.mkdir(parents=True, exist_ok=True)
+    tmp = store.with_suffix(".tmp")
+    with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=5) as f:
+        json.dump(saved, f, separators=(",", ":"))
+    os.replace(tmp, store)
+    return _rules_summary([p for p in periods if p["ate"] <= today], saved["atuacoes"].values())
+
+
+def _rules_summary(periods: list[dict[str, Any]], ratings: Iterable[list[Any]]) -> dict[str, Any]:
+    total: dict[str, list[float]] = {}
+    for p in periods:
+        for k, (n, grown) in p["somas"].items():
+            row = total.setdefault(k, [0, 0, 0])
+            row[0] += n
+            row[1] += grown
+            row[2] += n * p["dias"]
+    out: dict[str, Any] = {"cresce": {k: [n, round(g / d * 30, 3)] for k, (n, g, d) in total.items() if n >= (_RULE_MIN_PLAYERS if k.startswith(("gol", "linha")) else 80)},
+                           "pesos": _rating_weights(ratings), "faixas": list(_MINUTE_BANDS)}
+    if periods:
+        out["periodo"] = {"de": periods[0]["de"], "ate": periods[-1]["ate"], "dias": sum(p["dias"] for p in periods),
+                          "jogadores": max(p["jogadores"] for p in periods)}
+    return out
+
+
+def _own_growth(players: Iterable[Any], managed_uid: str, match_rows: Iterable[Any], clubs: Mapping[int, Any],
+                history: Mapping[int, Any], season_start: date, fixtures: Iterable[Any] = (),
+                season_stats: Iterable[Any] = ()) -> dict[str, dict[str, Any]]:
+    """Retrato de hoje de cada jogador meu: atributos com casas decimais, jogos desta temporada e temporadas passadas."""
+    own = {p.uid: p for p in players if managed_uid in (str(p.club_uid), str(getattr(p, "team_club_uid", None)))}
+    out: dict[str, dict[str, Any]] = {}
+    for uid, pl in own.items():
+        raw = getattr(pl, "raw_attributes", None)
+        names = (*_VISIBLE_ATTRS, *(_VISIBLE_GK_ATTRS if "GK" in (pl.natural_positions or ()) else ()))
+        out[str(uid)] = {
+            "nome": pl.name,
+            "attrs": {n: getattr(raw, n) for n in names if getattr(raw, n, None) is not None} if raw else {},
+            "jogos": [],
+            "temporadas": [{k: h.get(k) for k in ("season", "club", "competition_name", "minutes", "apps", "goals", "assists", "avg_rating")}
+                           for h in history.get(uid, ())][-6:],
+        }
+    scores = _scores_by_rival(fixtures, season_start)
+    for m in match_rows:
+        if m.player_uid in own and m.date and m.date >= season_start and (m.minutes or 0) > 0:
+            rival = clubs.get(m.opponent_club_uid)
+            label = getattr(getattr(m, "position", None), "label", None)
+            out[str(m.player_uid)]["jogos"].append([m.date.isoformat(), m.rating, m.goals or 0, m.assists or 0, m.minutes,
+                                                   (rival.short_name or rival.name) if rival else None,
+                                                   {"passes": [getattr(m, "passes_completed", None), getattr(m, "passes_attempted", None)],
+                                                    "entrou": getattr(m, "entered_at_minute", None),
+                                                    "placar": scores.get((m.date, getattr(m, "opponent_team_id", None))),
+                                                    "pos": getattr(label, "name", None)}])
+    for row in out.values():
+        row["jogos"].sort(key=lambda j: j[0])
+    for uid, kinds in _own_totals(season_stats, set(own)).items():
+        out[uid]["totais"] = kinds
+    return out
+
+
+# Totais que o FM so guarda por temporada. A diferenca entre duas leituras revela o jogo que houve no meio.
+_TOTAL_FIELDS = (
+    "minutes", "goals", "assists", "passes_attempted", "passes_completed", "shots", "shots_on_target", "expected_goals",
+    "key_passes", "crosses_attempted", "crosses_completed", "dribbles", "offsides", "aerial_challenges_attempted", "headers_won",
+    "tackles_attempted", "tackles_completed", "interceptions", "possession_won", "possession_lost", "fouls_made",
+    "yellow_cards", "red_cards", "mistakes_leading_to_goal",
+)
+
+
+def _own_totals(season_stats: Iterable[Any], own: set[int]) -> dict[str, dict[str, list[float]]]:
+    """Totais da temporada de cada jogador meu, por tipo de competicao e time: [jogos, *_TOTAL_FIELDS]."""
+    out: dict[str, dict[str, list[float]]] = {}
+    for r in season_stats:
+        kind = str(getattr(r.kind, "value", r.kind))
+        if r.player_uid not in own or "overall" in kind or "calendar" in kind:
+            continue
+        games = (r.starts or 0) + (r.substitute_appearances or 0)
+        if games:
+            out.setdefault(str(r.player_uid), {})[f"{kind}:{r.team_id}"] = [
+                games, *(round(getattr(r, f, None) or 0, 2) for f in _TOTAL_FIELDS)]
+    return out
+
+
+def _match_details(readings: list[dict[str, Any]], uid: str, games: list[list[Any]]) -> dict[str, dict[str, float]]:
+    """Numeros de um jogo so, quando entre duas leituras seguidas houve exatamente um naquela competicao."""
+    out: dict[str, dict[str, float]] = {}
+    before: dict[str, list[float]] = {}
+    since = ""
+    for reading in readings:
+        now = reading["jogadores"].get(uid)
+        if now is None:
+            continue
+        for key, total in now.items():
+            prev = before.get(key) or [0] * len(total)
+            if total[0] < prev[0]:  # temporada nova: a conta recomeca do zero
+                prev = [0] * len(total)
+            if total[0] - prev[0] != 1:
+                continue
+            diff = dict(zip(_TOTAL_FIELDS, (round(b - a, 2) for a, b in zip(prev[1:], total[1:]))))
+            same = [g for g in games if since <= g[0] <= reading["data"] and (g[4], g[2], g[3]) == (
+                diff["minutes"], diff["goals"], diff["assists"]) and (g[6].get("passes") or [None, None])[1] == diff["passes_attempted"]]
+            if len(same) == 1:
+                out[same[0][0]] = diff
+        before, since = now, reading["data"]
+    return out
+
+
+def _group_since(groups: Mapping[str, Mapping[str, list[str]]], uid: str, today: str) -> str | None:
+    """Primeira leitura seguida em que o jogador ja estava com os mesmos colegas de mentoria."""
+    since, mates = None, None
+    for day in sorted((d for d in groups if d <= today), reverse=True):
+        now = set(groups[day].get(uid) or ())
+        if not now or (mates is not None and now != mates):
+            break
+        since, mates = day, now
+    return since
+
+
+def _save_growth(store: Path, today: str, growth: Mapping[str, Any], mentoring: Mapping[str, list[str]] | None = None) -> dict[str, Any]:
+    """Guarda um retrato dos atributos por data de jogo e devolve o historico inteiro do elenco atual."""
+    try:
+        hist = json.loads(store.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        hist = {}
+    snaps = hist.setdefault("retratos", {})
+    snaps[today] = {uid: row["attrs"] for uid, row in growth.items() if row["attrs"]}
+    groups = hist.setdefault("mentoria", {})
+    if mentoring is not None:
+        groups[today] = dict(mentoring)
+    totals = {uid: row["totais"] for uid, row in growth.items() if row.get("totais")}
+    readings = hist.setdefault("leituras", [])
+    if totals and not any(x["data"] == today and x["jogadores"] == totals for x in readings):
+        readings.append({"data": today, "jogadores": totals})
+        # No mesmo dia do jogo pode haver uma leitura antes e outra depois da partida.
+        readings.sort(key=lambda x: (x["data"], sum(k[0] for j in x["jogadores"].values() for k in j.values())))
+    store.parent.mkdir(parents=True, exist_ok=True)
+    _write_json_atomic(store, hist)
+    past = [x for x in readings if x["data"] <= today]
+    for uid, row in growth.items():
+        details = _match_details(past, uid, row["jogos"])
+        for game in row["jogos"]:
+            if game[0] in details:
+                game[6]["stats"] = details[game[0]]
+    # Um save mais antigo aberto de novo nao pode mostrar o futuro.
+    dates = sorted(d for d in snaps if d <= today)
+    return {"datas": dates, "campos": ["games", *_TOTAL_FIELDS], "jogadores": {
+        uid: {**{k: row[k] for k in ("nome", "jogos", "temporadas")}, "totais": row.get("totais") or {},
+              "mentoria_desde": _group_since(groups, uid, today),
+              "attrs": {n: [snaps[d].get(uid, {}).get(n) for d in dates] for n in row["attrs"]}}
+        for uid, row in growth.items()}}
+
+
+def _own_finances(career_save: Any, managed_uid: str) -> dict[str, Any]:
+    """Teto e gasto semanal com salarios no ultimo mes fechado, em libras."""
+    try:
+        months = [m for m in career_save.finances() if str(m.club_uid) == managed_uid]
+        last = max(months, key=lambda m: m.month)
+    except Exception:
+        return {}
+    return {"mes": last.month.isoformat(), "teto": last.wage_budget_weekly, "folha": last.wage_payroll_weekly, "caixa": last.balance,
+            "verba": last.transfer_budget_remaining}
+
+
+def _contract_months(end: str | None, today: str) -> float | None:
+    return (date.fromisoformat(end) - date.fromisoformat(today)).days / 30.4 if end and today else None
+
+
+def _next_move(pl: Any, today: str) -> Any:
+    """Contrato ja assinado com outro clube que ainda vai comecar, ou None."""
+    contract = getattr(pl, "contract", None)
+    later = [e for e in (getattr(contract, "chain", None) or ()) if e.start and e.start.isoformat() > today
+             and e.club_uid is not None and e.club_uid != getattr(pl, "club_uid", None)]
+    return min(later, key=lambda e: e.start, default=None)
+
+
+# Os dois perfis de cada posicao, com as mesmas estatisticas que a busca usa.
+# Estatisticas de cada posicao: as principais entram sempre; das outras, entram as duas em que o jogador e melhor.
+# Sao as mesmas da busca. Quando nao ha dado do jogador, valem as duas primeiras do segundo grupo.
+_TRAITS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "GK": (("save_pct", "xg_prevented_p90", "goals_allowed_p90"), ("pass_pct", "clean_sheet_pct", "passes_cmp_p90")),
+    "CB": (("headers_won_pct", "tackle_pct", "interceptions_p90"),
+           ("clearances_p90", "pass_pct", "blocks_p90", "prog_passes_p90", "poss_won_p90")),
+    "FB_WB": (("tackle_pct", "interceptions_p90", "op_crosses_cmp_p90"),
+              ("xa_p90", "poss_won_p90", "op_key_passes_p90", "dribbles_p90", "prog_passes_p90", "pressures_cmp_p90")),
+    "DM": (("tackle_pct", "interceptions_p90", "poss_won_p90"),
+           ("pass_pct", "tackles_cmp_p90", "prog_passes_p90", "headers_won_pct", "pressures_cmp_p90", "op_key_passes_p90")),
+    "CM": (("pass_pct", "prog_passes_p90", "op_key_passes_p90"),
+           ("xa_p90", "poss_won_p90", "npxg_p90", "tackles_cmp_p90", "pressures_cmp_p90", "dribbles_p90")),
+    "AM": (("xa_p90", "op_key_passes_p90", "npxg_p90"),
+           ("npg_p90", "dribbles_p90", "sot_p90", "prog_passes_p90", "conversion_pct")),
+    "W": (("dribbles_p90", "xa_p90", "npxg_p90"),
+          ("npg_p90", "op_crosses_cmp_p90", "op_key_passes_p90", "sot_p90", "conversion_pct", "sprints_p90")),
+    "ST": (("goals_p90", "npg_p90", "conversion_pct"),
+           ("npxg_p90", "xa_p90", "sot_p90", "headers_won_p90", "op_key_passes_p90", "dribbles_p90")),
+}
+_LOWER_IS_BETTER = {"goals_allowed_p90"}
+
+
+def _stat(r: Mapping[str, Any], key: str) -> float | None:
+    if key != "npg_p90":
+        return r.get(key)
+    goals = r.get("goals_p90")  # a busca faz a mesma conta
+    return None if goals is None else round(goals - (r.get("penalties_scored_p90") or 0), 3)
+
+
+class _Ruler:
+    """Coloca cada estatistica de 0 a 100 entre os jogadores da posicao: 100 e o melhor."""
+
+    def __init__(self, pool: Iterable[Mapping[str, Any]], group: str) -> None:
+        rows = [r for r in pool if (r.get("minutes") or 0) >= 450]
+        core, extra = _TRAITS[group]
+        self.sorted = {k: sorted(v for r in rows if (v := _stat(r, k)) is not None) for k in core + extra}
+
+    def place(self, r: Mapping[str, Any], key: str) -> float | None:
+        v, ordered = _stat(r, key), self.sorted[key]
+        if v is None or not ordered:
+            return None
+        pct = 50 * (bisect.bisect_left(ordered, v) + bisect.bisect_right(ordered, v)) / len(ordered)
+        pct = 100 - pct if key in _LOWER_IS_BETTER else pct
+        minutes = r.get("minutes") or 0
+        return 45 + (pct - 45) * minutes / (minutes + 200)  # poucos jogos puxam para o meio
+
+    def floor(self, key: str, pct: float) -> float | None:
+        """Valor que separa quem esta acima de pct, arredondado para o lado que aceita mais gente."""
+        ordered = self.sorted[key]
+        if pct <= 5 or not ordered:
+            return None
+        low = key in _LOWER_IS_BETTER
+        v = ordered[min(len(ordered) - 1, int(len(ordered) * (100 - pct if low else pct) / 100))]
+        step = 1 if key.endswith("_pct") else 100
+        return (math.ceil if low else math.floor)(v * step) / step
+
+
+def _league_weight(theirs: float | None, mine: float) -> float:
+    """Pontos tirados de quem vem de liga mais fraca (ou dados a quem vem de mais forte)."""
+    if not mine or not theirs:
+        return 0.0
+    gap = theirs / mine - 1
+    return min(8.0, gap * 20) if gap > 0 else gap * 60
+
+
+def _replacements(mine: Mapping[str, Any], group: str, pool: Iterable[Mapping[str, Any]], club_rep: float, spare: float, fee: float,
+                  today: str, home: str = "", league_rep: float = 0, club_max: float = 0, ruler: _Ruler | None = None) -> dict[str, Any]:
+    """Ate 3 substitutos com as caracteristicas do jogador, mais 2 jovens com futuro.
+
+    Primeiro um minimo em cada estatistica dele, depois o dinheiro. A liga so da ou tira pontos.
+    club_max e o maior clube da minha liga: acima dele, a chance de o jogador aceitar vir e pequena."""
+    pool = list(pool)
+    ruler = ruler or _Ruler(pool, group)
+    core, extra = _TRAITS[group]
+    place = {k: ruler.place(mine, k) for k in core + extra}
+    keys = core + tuple(sorted(extra, key=lambda k: -(place[k] if place[k] is not None else -1))[:2])
+    # Quem rende pouco (ou nao jogou) e trocado por alguem pelo menos no meio da posicao.
+    target = {k: max(50.0, place[k] or 0) for k in keys}
+    weight = sum(target.values())
+    limit = (mine.get("wage") or 0) + max(0.0, spare) * 0.5
+    # Promessa: pode render menos hoje, mas precisa ter futuro para passar do jogador que sai.
+    future = max(4.0, math.floor((mine.get("nivel") or 0) * 2) / 2)
+    reachable, young = [], []
+    for r in pool:
+        left = _contract_months(r.get("contract_end"), today)
+        free = left is not None and left <= 8
+        if (r.get("is_hull") or not (free or (not r.get("on_loan") and r.get("value") and r["value"] <= fee)) or (r.get("minutes") or 0) < 450
+                or (r.get("age") or 99) > 31 or (r.get("avg_rating") or 0) < 6.5 or not r.get("wage") or r["wage"] > limit * 3
+                or not r.get("club_rep") or r["club_rep"] > (club_max or club_rep * 1.15)):
+            continue
+        ready = r["avg_rating"] >= 6.6 and (mine.get("nivel") is None or (r.get("nivel") or 0) >= mine["nivel"] - 1)
+        promise = r["age"] <= 21 and (r.get("potencial") or 0) >= future and r["wage"] <= limit
+        if not ready and not promise:
+            continue
+        league = _league_weight(r.get("league_rep_proxy"), league_rep)
+        got = {k: None if (p := ruler.place(r, k)) is None else min(100.0, max(0.0, p + league)) for k in keys}
+        match = max(0.0, 100 * sum(min(target[k], got[k] or 0) for k in keys) / weight - (0 if r.get("tracking_reliable") else 6))
+        # So desempata quem combina igual: o quanto rende nessas estatisticas e o nivel.
+        spare_quality = 0.3 * sum(v or 0 for v in got.values()) / len(keys) + 2 * min(5, r.get("nivel") or 0)
+        if ready:
+            reachable.append((round(spare_quality, 1), round(match), r))
+        if promise:
+            young.append((round(match + 6 * min(6, r["potencial"]), 1), round(match), r))
+    reachable.sort(key=lambda x: (-x[1], -x[0]))
+    young.sort(key=lambda x: -x[0])
+
+    def loosen(found: list[Any], enough: int, fits: Any) -> tuple[dict[str, float], list[Any]]:
+        """Comeca exigindo quase o que ele faz e afrouxa por igual ate sobrar gente para escolher."""
+        floors: dict[str, float] = {}
+        passed: list[Any] = []
+        for slack in (15, 25, 35, 45, 60, 100):
+            floors = {k: v for k in keys if (v := ruler.floor(k, target[k] - slack)) is not None}
+            passed = [x for x in found if all(
+                (v := _stat(x[2], k)) is not None and (v <= m if k in _LOWER_IS_BETTER else v >= m) for k, m in floors.items())]
+            if sum(map(fits, passed)) >= enough:
+                break
+        return floors, passed
+
+    def as_filter(floors: Mapping[str, float]) -> list[dict[str, Any]]:
+        return [{"key": k, "op": "max" if k in _LOWER_IS_BETTER else "min", "value": v} for k, v in floors.items()]
+
+    floors, passed = loosen(reachable, 8, lambda x: x[2]["wage"] <= limit)
+    inside, above = [x for x in passed if x[2]["wage"] <= limit], [x for x in passed if x[2]["wage"] > limit]
+    chosen = {str(r["uid"]) for _, _, r in inside[:3]}
+    young_floors, promises = loosen([x for x in young if str(x[2]["uid"]) not in chosen], 8, lambda x: True)
+    best = max((match for _, match, _ in inside[:3]), default=0)
+    show = ("uid", "name", "age", "club", "league", "minutes", "avg_rating", "goals", "assists", "wage", "value", "contract_end", "nivel",
+            "potencial", "proj_league_score", "tracking_reliable")
+    year, month = int(today[:4]), int(today[5:7]) + 8
+    until = f"{year + (month - 1) // 12}-{(month - 1) % 12 + 1:02d}-31"
+
+    def strength(r: Mapping[str, Any]) -> int:
+        gap = (r.get("league_rep_proxy") or 0) / league_rep - 1 if league_rep and r.get("league_rep_proxy") else 0
+        return 1 if gap > 0.1 else -1 if gap < -0.1 else 0
+
+    def card(match: int, r: Mapping[str, Any]) -> dict[str, Any]:
+        return {**{k: r.get(k) for k in show}, "s": [_stat(r, k) for k in keys], "combina": match,
+                "forca": strength(r), "emprestado": bool(r.get("on_loan")), "maior": r["club_rep"] > club_rep * 1.5,
+                "fora": bool(home) and home not in (r.get("nation") or "", *(r.get("second_nations") or "").split(";"))}
+    return {"chaves": list(keys), "sem_dado": all(v is None for v in place.values()),
+            "eu": {"proj": mine.get("proj_league_score"), "s": [_stat(mine, k) for k in keys]},
+            "l": [card(match, r) for _, match, r in inside[:3]],
+            "jovens": [card(match, r) for _, match, r in promises[:2]],
+            "acima": [{**{k: r.get(k) for k in ("uid", "name", "club", "wage")}, "combina": match}
+                      for _, match, r in above if match >= best + 3][:2],
+            "cabem": len(inside),
+            "filtro": {"sal": limit, "ate": None if fee > 0 else until, "idade": 31, "min": 450,
+                       "estat": as_filter(floors)},
+            "filtro_jovens": {"sal": limit, "ate": None if fee > 0 else until, "idade": 21, "min": 450,
+                              "estat": [{"key": "potencial", "op": "min", "value": future}, *as_filter(young_floors)]}}
+
+
+def _own_deals(career_save: Any, managed_uid: str, players: dict[int, Any]) -> list[dict[str, Any]]:
+    """Propostas do meu clube que ainda nao viraram contratacao."""
+    out: list[dict[str, Any]] = []
+    try:
+        for o in career_save.transfer_offers():
+            if str(o.buyer_club_uid) != managed_uid:
+                continue
+            pl = players.get(o.player_uid)
+            out.append({"uid": str(o.player_uid), "nome": o.player_name, "clube": o.seller_club_name,
+                        "natural": list(getattr(pl, "natural_positions", None) or ()),
+                        "fase": "contrato" if getattr(o.status, "raw", None) == 5 else "proposta"})
+    except Exception:
+        return []  # save sem essa tabela: a pagina so nao mostra as negociacoes
+    return out
+
+
+def _own_tactics(career_save: Any, managed_uid: str) -> dict[str, Any]:
+    """Taticas e escalacao do time principal, para a pagina "Meu time"."""
+    out: dict[str, Any] = {"taticas": [], "escalacao": [], "reservas": []}
+    side = {1: "L", 2: "R"}
+    code = {0: "GK", 2: "DR", 3: "DL", 4: "DC", 5: "WBR", 6: "WBL", 7: "DM", 8: "MR", 9: "ML",
+            10: "MC", 11: "AMR", 12: "AML", 13: "AMC", 14: "STC"}
+
+    def spot(positions: Any, mask: int, role: str | None) -> dict[str, Any]:
+        return {"pos": next((code[p.raw] for p in positions if p.raw in code), ""), "lado": side.get(mask >> 20, ""), "funcao": role or ""}
+
+    try:
+        for t in career_save.tactics():
+            if str(t.club_uid) != managed_uid or t.team_slot != 0:
+                continue
+            slots = []
+            for s in t.slots:
+                idx = s.out_of_possession_position_index
+                d = t.slots[idx] if idx is not None and 0 <= idx < len(t.slots) else s
+                slots.append({"n": s.number,
+                              "com": spot(s.in_possession_positions, s.in_possession_mask, s.in_possession_role),
+                              "sem": spot(d.out_of_possession_positions, d.out_of_possession_mask, d.out_of_possession_role)})
+            sinal = "-".join(str(v) for k, v in sorted(t.unknown.items()) if k.startswith("team_instruction_"))
+            out["taticas"].append({"nome": t.name, "vagas": slots, "mentalidade": t.mentality.raw, "sinal": sinal})
+        for s in career_save.selections():
+            if str(s.club_uid) == managed_uid and s.team_slot == 0 and s.player_uid is not None:
+                out["reservas" if s.substitute else "escalacao"].append({"n": s.slot, "uid": str(s.player_uid)})
+    except Exception as exc:
+        out["erro"] = str(exc)
+    return out
+
+
+def _side_job(fn: Any) -> Any:
+    """Roda fn em um processo ao lado e devolve quem busca o resultado. Se algo falhar, roda aqui mesmo."""
+    if threading.active_count() > 1:  # dividir um programa com varias tarefas abertas pode travar
+        return fn
+    try:
+        read_fd, write_fd = os.pipe()
+        pid = os.fork()
+    except OSError:
+        return fn
+    if pid == 0:
+        code = 1
+        try:
+            os.close(read_fd)
+            with os.fdopen(write_fd, "wb") as out:
+                pickle.dump(fn(), out, pickle.HIGHEST_PROTOCOL)
+            code = 0
+        except BaseException:
+            pass
+        finally:
+            os._exit(code)
+    os.close(write_fd)
+
+    def result() -> Any:
+        try:
+            with os.fdopen(read_fd, "rb") as src:
+                value = pickle.load(src)
+        except Exception:
+            os.waitpid(pid, 0)
+            return fn()
+        os.waitpid(pid, 0)
+        return value
+    return result
+
+
+def _optional_table(career_save: Any, name: str) -> list[Any] | None:
+    """Tabela que alguns saves nao tem: None quando falta ou nao abre."""
+    fn = getattr(career_save, name, None)
+    if not callable(fn):
+        return None
+    try:
+        return list(fn())
+    except Exception:
+        return None
+
+
+def _calendar_tables(career_save: Any) -> tuple[list[Any], list[Any], list[Any], dict[int, float]]:
+    """Regras, tabelas, jogos e posse de bola: nao dependem dos jogadores."""
+    rules = _optional_table(career_save, "competition_rules") or []
+    tables, fixtures = list(career_save.league_tables()), list(career_save.fixtures())
+    possession: dict[int, float] = {}
+    try:
+        if callable(getattr(career_save, "team_match_stats", None)):
+            possession = _extract_team_match_possession(career_save.team_match_stats())
+    except Exception:
+        possession = {}
+    return rules, tables, fixtures, possession
+
+
 def _load_save_snapshot(
     save_path: Path,
     comp_names: dict[int, str],
@@ -2723,6 +3529,13 @@ def _load_save_snapshot(
         managed_short = managed.club_short_name if managed else managed_name
 
         clubs_in_order = list(career_save.clubs())
+        # Duas partes independentes do save sao lidas ao lado, enquanto esta le os jogadores.
+        calendar_job = _side_job(lambda: _calendar_tables(career_save))
+        staff_job = _side_job(lambda: [s for s in career_save.staff() if str(s.club_uid) == managed_uid])
+        all_players = {pl.uid: pl for pl in career_save.players()}
+        match_job = _side_job(lambda: _optional_table(career_save, "player_match_stats"))
+        season_stats = list(career_save.player_season_stats())
+        comp_rules, league_tables, fixtures_list, team_match_poss = calendar_job()
         clubs_by_uid = {c.uid: c for c in clubs_in_order}
         club_reps = _club_reputation_map(save_path, info, clubs_in_order)
         managed_club_obj = clubs_by_uid.get(managed.club_uid) if managed else None
@@ -2743,20 +3556,11 @@ def _load_save_snapshot(
             for n in career_save.nations()
         }
         comps_by_id = {c.id: c for c in career_save.competitions()}
-        rules_fn = getattr(career_save, "competition_rules", None)
-        comp_rules: list[Any] = []
-        if callable(rules_fn):
-            try:
-                comp_rules = list(rules_fn())
-            except Exception:
-                comp_rules = []
         rules_by_cid = _build_comp_rules_map(comp_rules)
 
-        league_tables = list(career_save.league_tables())
         table_club_leagues, table_team_leagues = _resolve_leagues_from_tables(
             league_tables, clubs_by_uid, comps_by_id, rules_by_cid=rules_by_cid
         )
-        fixtures_list = list(career_save.fixtures())
         scheduled_club_leagues, scheduled_team_leagues = _resolve_scheduled_leagues(
             fixtures_list, clubs_by_uid, comps_by_id, season_start_year
         )
@@ -2801,7 +3605,6 @@ def _load_save_snapshot(
             league_tables, clubs_by_uid, comp_rules, women=True
         )
         players_by_uid: dict[int, Any] = {}
-        all_players = {pl.uid: pl for pl in career_save.players()}
         for pl in all_players.values():
             team_club_uid = getattr(pl, "team_club_uid", None)
             if _is_women_club(clubs_by_uid.get(pl.club_uid)) or (
@@ -2810,7 +3613,16 @@ def _load_save_snapshot(
                 continue
             players_by_uid[pl.uid] = pl
 
-        season_stats = list(career_save.player_season_stats())
+        own_tactics = _own_tactics(career_save, managed_uid)
+        own_tactics["regua"] = _fit_ruler(players_by_uid.values(), managed_uid, managed_rep)
+        own_tactics["negociando"] = _own_deals(career_save, managed_uid, all_players)
+        own_club = clubs_by_uid.get(int(managed_uid)) if str(managed_uid).isdigit() else None
+        own_finances = _own_finances(career_save, managed_uid)
+        own_tactics["treino"] = _own_training(career_save, own_club, game_date, staff_job) if own_club and game_date else {}
+        try:
+            own_bans = _own_bans(all_players.values(), own_club, fixtures_list, comps_by_id, game_date) if own_club and game_date else {}
+        except Exception:
+            own_bans = {}
         history_fn = getattr(career_save, "player_season_history", None)
         if callable(history_fn):
             try:
@@ -2843,34 +3655,60 @@ def _load_save_snapshot(
 
         injuries_fn = getattr(career_save, "injuries", None)
         has_injuries_data = False
+        training_injuries: dict[str, Any] = {"lista": []}
+        own_major: dict[str, str] = {}
         injuries_by_uid: dict[int, dict[str, Any]] = {}
         if callable(injuries_fn):
             try:
                 injuries_rows = list(injuries_fn())
                 has_injuries_data = True
                 injuries_by_uid = _aggregate_injuries(injuries_rows, game_date)
+                causes = Counter()
+                for row in injuries_rows:
+                    cause = getattr(getattr(getattr(row, "cause", None), "label", None), "name", None)
+                    causes[cause] += 1
+                    who = all_players.get(row.player_uid)
+                    if who is not None and row.date and str(who.club_uid) == managed_uid:
+                        training_injuries["lista"].append({
+                            "uid": str(row.player_uid), "nome": row.player_name, "data": row.date.isoformat(),
+                            "treino": cause == "IN_TRAINING", "grau": getattr(row.severity, "raw", None)})
+                known = causes["IN_TRAINING"] + causes["IN_MATCH"]
+                training_injuries["mundo"] = round(causes["IN_TRAINING"] / known, 2) if known else None
+                for row in injuries_rows:
+                    row_date = getattr(row, "date", None)
+                    if str(getattr(row, "club_uid", "")) == managed_uid and row_date and str(getattr(row.kind, "value", row.kind)) == "history" and getattr(row.severity, "raw", None) == 3:
+                        own_major[str(row.player_uid)] = max(own_major.get(str(row.player_uid), ""), row_date.isoformat())
             except Exception:
                 has_injuries_data = False
                 injuries_by_uid = {}
 
-        match_fn = getattr(career_save, "player_match_stats", None)
         match_consistency: dict[int, dict[str, float | None]] = {}
-        if callable(match_fn):
+        match_rows = match_job()
+        if match_rows is not None:
             try:
-                match_rows = list(match_fn())
                 match_consistency = _aggregate_match_consistency(
                     match_rows, all_players, club_reps, club_table_ctx | women_tables, fixtures_list
                 )
             except Exception:
                 match_consistency = {}
+        match_rows = match_rows or []
 
-        team_match_fn = getattr(career_save, "team_match_stats", None)
-        team_match_poss: dict[int, float] = {}
-        if callable(team_match_fn):
-            try:
-                team_match_poss = _extract_team_match_possession(team_match_fn())
-            except Exception:
-                team_match_poss = {}
+        if own_tactics.get("treino"):
+            own_tactics["treino"]["lesoes"] = training_injuries
+        own_growth: dict[str, dict[str, Any]] = {}
+        try:
+            own_growth = _own_growth(all_players.values(), managed_uid, match_rows, clubs_by_uid, career_history,
+                                     game_date - timedelta(days=365), fixtures_list, season_stats)
+        except Exception:
+            own_growth = {}
+        world: dict[str, list[Any]] = {}
+        rating_rows: dict[str, list[Any]] = {}
+        try:
+            world = _world_reading(all_players.values(), season_stats)
+            since = game_date - timedelta(days=365)
+            rating_rows = _rating_rows(match_rows, _scores_by_rival(fixtures_list, since), since)
+        except Exception:
+            pass  # sem isso o painel usa a ultima medicao guardada
 
     return {
         "game_date": game_date,
@@ -2908,6 +3746,14 @@ def _load_save_snapshot(
                                       team_table_ctx | women_teams, match_consistency, team_match_poss),
         "match_consistency": match_consistency,
         "team_match_poss": team_match_poss,
+        "own_tactics": own_tactics,
+        "own_growth": own_growth,
+        "own_finances": own_finances,
+        "world": world,
+        "rating_rows": rating_rows,
+        "own_bans": own_bans,
+        "career_name": getattr(info, "save_name", "") or "",
+        "own_major": own_major,
     }
 
 
@@ -2921,6 +3767,8 @@ def _build_player_records(
 ]:
     pool_records: dict[str, list[dict[str, Any]]] = {group: [] for group in POSITION_GROUPS}
     squad_records: list[dict[str, Any]] = []
+    # Quem jogou pouco ou nada vai para um arquivo a parte.
+    extra_records: dict[str, list[dict[str, Any]]] = {group: [] for group in POSITION_GROUPS}
     club_fields = ("club_uid", "club_img_id", "club", "league")
     club_catalog: dict[str, dict[str, Any]] = {}
     search_rows: list[list[Any]] = []
@@ -2989,7 +3837,11 @@ def _build_player_records(
             continue
         raw_stats = stats_agg.get(uid)
         groups = _player_groups(pl.natural_positions or ())
-        has_scouting_stats = bool(groups and raw_stats and (raw_stats.get("minutes") or 0) >= MIN_MINUTES_DATASET)
+        # O elenco do proprio clube entra com menos minutos.
+        own_player = bool(managed_uid) and managed_uid in (str(pl.club_uid), str(getattr(pl, "team_club_uid", None)))
+        min_minutes = MIN_MINUTES_OWN_CLUB if own_player else MIN_MINUTES_DATASET
+        has_scouting_stats = bool(groups and raw_stats and (raw_stats.get("minutes") or 0) >= min_minutes)
+        has_metrics = bool(groups and raw_stats and (raw_stats.get("minutes") or 0) > 0)
         contract = pl.contract
         squad_status = ""
         if contract and contract.squad_status:
@@ -3040,7 +3892,12 @@ def _build_player_records(
 
         resolved_reserve_league = ""
         if effective_club_uid is None:
-            league, league_id = "Free Agent", ""
+            # Contrato em vigor sem clube no save quer dizer clube nao lido.
+            contract_end = contract.end if contract else None
+            if isinstance(contract_end, datetime):
+                contract_end = contract_end.date()
+            under_contract = bool(contract_end and (game_date_only is None or contract_end > game_date_only))
+            league, league_id = ("Unknown Club" if under_contract else "Free Agent"), ""
         elif is_own_reserve_team:
             if team_id is not None and team_id in resolved_team_leagues:
                 league, league_id = resolved_team_leagues[team_id]
@@ -3072,7 +3929,7 @@ def _build_player_records(
                 or pl.club_name
                 or (club_obj.short_name if club_obj else None)
                 or (club_obj.name if club_obj else None)
-                or "Free Agent"
+                or (league if effective_club_uid is None else "Free Agent")
             )
             if is_own_reserve_team and base_club_name != "Free Agent":
                 suffix = _reserve_team_suffix(int(team_slot), resolved_reserve_league, club_nation)
@@ -3263,6 +4120,8 @@ def _build_player_records(
             "injuries_training": injuries_training,
             "last_injury": last_injury,
             "injury_risk": injury_risk,
+            # Entram como numero e viram estrelas em _to_stars antes de gravar.
+            **_ability(pl),
             "rating_std": mc.get("rating_std"),
             "big_game_rating": mc.get("big_game_rating"),
             "home_rating": mc.get("home_rating"),
@@ -3288,10 +4147,10 @@ def _build_player_records(
             "is_hull": is_managed,
         }
         if raw_stats:
-            metrics_out = _compute_metrics(raw_stats) if has_scouting_stats else _season_totals(raw_stats)
+            metrics_out = _compute_metrics(raw_stats) if has_metrics else _season_totals(raw_stats)
             base_record.update(metrics_out)
 
-            if has_scouting_stats:
+            if has_metrics:
                 mins_val = _raw_num(raw_stats, "minutes")
                 club_played = table_ctx["played"] if table_ctx else 0
                 base_record["avail_mins_pct"] = (
@@ -3368,6 +4227,10 @@ def _build_player_records(
         club_catalog.setdefault(club_uid_str, {field: base_record[field] for field in club_fields})
 
         if not has_scouting_stats:
+            if pl.name:
+                base_record["minutes"] = base_record.get("minutes") or 0
+                for group in groups:
+                    extra_records[group].append(dict(base_record))
             continue
 
         if is_managed:
@@ -3387,7 +4250,8 @@ def _build_player_records(
             "league": league,
         }
 
-    _mask_untracked_quick_me(pool_records, squad_records)
+    _mask_untracked_quick_me({g: pool_records[g] + extra_records[g] for g in pool_records}, squad_records)
+    snapshot["extra_records"] = extra_records
 
     managed_league = ""
     if managed_uid_int is not None and managed_uid_int in resolved_leagues:
@@ -4064,6 +4928,7 @@ def _age_peer_scores(records):
         (int(r["age"]), float(r["score_overall"]))
         for r in records
         if r.get("age") is not None and r.get("score_overall") is not None
+        and (r.get("minutes") is None or r["minutes"] >= (MIN_MINUTES_OWN_CLUB if r.get("is_hull") else MIN_MINUTES_DATASET))
     ]
     age_bucket_cache: dict[int, list[float]] = {}
 
@@ -4124,7 +4989,7 @@ def _score_groups(
     for group, records in pool_records.items():
         baseline = [r for r in records if int(r.get("minutes") or 0) >= MIN_MINUTES_BASELINE]
         if len(baseline) < 20:
-            baseline = records
+            baseline = [r for r in records if (r.get("minutes") or 0) >= MIN_MINUTES_OWN_CLUB] or records
         loaded_baseline = [r for r in baseline if r.get("league_tier") == "loaded"]
         if len(loaded_baseline) >= 20:
             baseline = loaded_baseline
@@ -4373,6 +5238,12 @@ def live_profiles(source: Path) -> list[dict[str, Any]]:
     return records
 
 
+def _columnar(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Nomes das colunas uma vez so, sem as colunas vazias."""
+    fields = list(dict.fromkeys(k for r in records for k, v in r.items() if v is not None and v != ""))
+    return {"fields": fields, "rows": [[r.get(k) for k in fields] for r in records]}
+
+
 def _write_scored_groups(
     pool_records: dict[str, list[dict[str, Any]]],
     baselines: Mapping[str, list[dict[str, Any]]],
@@ -4381,8 +5252,7 @@ def _write_scored_groups(
     csv_dir: Path,
     data_dir: Path,
 ) -> dict[str, dict[str, int]]:
-    summary: dict[str, dict[str, int]] = {}
-    for group, records in pool_records.items():
+    def write(group: str, records: list[dict[str, Any]]) -> dict[str, int]:
         metric_defs = POSITION_METRICS[group]
         baseline = baselines.get(group, records)
         csv_path = csv_dir / f"{group}.csv"
@@ -4413,11 +5283,18 @@ def _write_scored_groups(
         source = data_dir / f"{group}.json"
         _write_json_atomic(source, payload)
         _write_profiles(source, records, _profile_version(source))
-        summary[group] = {
+        return {
             "total_450": len(records),
             "baseline_900": len(baseline),
             "hull_count": sum(1 for r in records if r["is_hull"]),
         }
+
+    # Os arquivos de cada posicao nao dependem uns dos outros: grava quatro de cada vez.
+    summary: dict[str, dict[str, int]] = {}
+    groups = list(pool_records.items())
+    for k in range(0, len(groups), 4):
+        jobs = [(g, _side_job(lambda g=g, recs=recs: write(g, recs))) for g, recs in groups[k:k + 4]]
+        summary.update({g: job() for g, job in jobs})
     return summary
 
 
@@ -4468,20 +5345,92 @@ def archive_lock(*, wait=True):
         yield
 
 
+def _settled_stat(path: Path, quiet: float = 2.0, limit: float = 60.0) -> os.stat_result:
+    """Espera o FM terminar de gravar: o arquivo precisa ficar parado por alguns segundos."""
+    end = time.monotonic() + limit
+    stat = path.stat()
+    while time.time() - stat.st_mtime < quiet and time.monotonic() < end:
+        time.sleep(0.5)
+        stat = path.stat()
+    return stat
+
+
+@contextmanager
+def _frozen_copy(save_path: Path) -> Any:
+    """Copia instantanea do save (clone do APFS), para o jogo poder salvar durante a leitura.
+
+    Sem clone possivel, le o proprio save, como antes.
+    """
+    stat = _settled_stat(save_path)
+    folder = SEASONS_DIR / ".leitura"
+    shutil.rmtree(folder, ignore_errors=True)
+    copy = folder / save_path.name
+    try:
+        folder.mkdir()
+        done = subprocess.run(["/bin/cp", "-c", str(save_path), str(copy)], capture_output=True, check=False).returncode == 0
+        after = save_path.stat()
+        same = (after.st_mtime_ns, after.st_size, after.st_ino) == (stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    except OSError:
+        done = same = False
+    try:
+        yield (copy if done and same else save_path), stat
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def build_from_save(save_path: Path) -> dict[str, Any]:
     """Read a .fm save directly, archive its season snapshot, and update latest app data."""
     save_path = Path(save_path).expanduser().resolve()
     if not save_path.exists():
         raise FileNotFoundError(f"Save file not found: {save_path}")
 
+    collecting = gc.isenabled()
     with archive_lock():
-        save_stat = save_path.stat()
         warnings.simplefilter("ignore")
-        snapshot = _load_save_snapshot(save_path, *load_fm27_names())
-        meta = write_archive(save_path, save_stat, snapshot,
-                             SEASONS_DIR / snapshot["season_key"], APP_DATA_DIR)
+        # Milhoes de objetos ficam vivos ate o fim: procurar lixo no meio so gasta tempo.
+        gc.disable()
+        try:
+            with _frozen_copy(save_path) as (copy, save_stat):
+                snapshot = _load_save_snapshot(copy, *load_fm27_names())
+            meta = write_archive(save_path, save_stat, snapshot,
+                                 SEASONS_DIR / snapshot["season_key"], APP_DATA_DIR)
+        finally:
+            if collecting:
+                gc.enable()
         _update_seasons_index(save_path, save_stat, snapshot)
         return meta
+
+
+def _ability(pl: Any) -> dict[str, int | None]:
+    """Nivel e potencial do save. A partir dos 29 anos quase ninguem cresce: vale o nivel de hoje."""
+    ability = getattr(pl, "ability", None)
+    now, peak = getattr(ability, "current", None), getattr(ability, "potential", None)
+    return {"nivel": now, "potencial": now if (pl.age or 0) >= 29 else peak}
+
+
+def _star_scale(values: list[int]) -> Any:
+    """Regua de estrelas: o jogador do meio da liga vale 3 e cada estrela e um desvio padrao."""
+    if len(values) < 20:
+        return lambda v: None
+    middle = statistics.median(values)
+    spread = max(4.0, statistics.pstdev(values))
+    return lambda v: None if v is None else round(3 + (v - middle) / spread, 1)
+
+
+def _to_stars(groups: Iterable[list[dict[str, Any]]], league: str, managed_uid: str) -> Any:
+    """Troca nivel e potencial por estrelas relativas a liga do clube, sem gravar o numero do FM."""
+    unique = {id(r): r for recs in groups for r in recs}.values()
+    by_uid = {r["uid"]: r for r in unique if r.get("nivel") is not None}
+    # So quem joga de verdade define o jogador tipico; no comeco da temporada, vale todo mundo.
+    peers = [r for r in by_uid.values() if league and r.get("league") == league]
+    regulars = [r["nivel"] for r in peers if (r.get("minutes") or 0) >= 450]
+    same = regulars if len(regulars) >= 100 else [r["nivel"] for r in peers]
+    if len(same) < 20:
+        same = [r["nivel"] for r in by_uid.values() if str(r.get("club_uid")) == str(managed_uid)]
+    stars = _star_scale(same)
+    for r in unique:
+        r["nivel"], r["potencial"] = stars(r.get("nivel")), stars(r.get("potencial"))
+    return stars
 
 
 def write_archive(save_path, save_stat, snapshot, season_dir, app_dir):
@@ -4494,17 +5443,34 @@ def write_archive(save_path, save_stat, snapshot, season_dir, app_dir):
     app_dir.mkdir(parents=True, exist_ok=True)
 
     pool_records, squad_records, search_rows, club_catalog = _build_player_records(snapshot)
+    # Quem jogou pouco e avaliado pela mesma regua, sem fazer parte dela.
+    extra_records = snapshot.get("extra_records") or {}
+    managed_league = next((r["league"] for r in squad_records if r.get("league_tier") == "loaded"), "")
+    stars = _to_stars([*pool_records.values(), *extra_records.values(), squad_records],
+                      managed_league, snapshot["managed_uid"])
+    played = {g: [r for r in recs if r["minutes"] > 0] for g, recs in extra_records.items()}
+    extra_ids = {id(r) for recs in played.values() for r in recs}
+    merged = {g: recs + played.get(g, []) for g, recs in pool_records.items()}
     baselines = _score_groups(
-        pool_records,
+        merged,
         squad_records,
         league_translation=snapshot.get("league_translation"),
         loaded_median_rep=snapshot.get("loaded_median_rep"),
         target_club_rep=snapshot.get("managed_rep"),
     )
+    pool_records = {g: [r for r in recs if id(r) not in extra_ids] for g, recs in merged.items()}
+    def write_extra() -> None:
+        for group in pool_records:
+            _write_json_atomic(data_dir / f"{group}.extra.json", {
+                "com_jogo": _columnar(played.get(group, [])),
+                "sem_jogo": _columnar([r for r in extra_records.get(group, []) if not r["minutes"]]),
+            })
+    extra_job = _side_job(write_extra)
     all_metrics = _materialize_all_metrics(
         [r for recs in pool_records.values() for r in recs] + squad_records
     )
     summary = _write_scored_groups(pool_records, baselines, all_metrics, season_key, csv_dir, data_dir)
+    extra_job()
 
     # Compact columnar per-player prior-season history for scouting/squad players (Day-1 progression)
     active_uids = {
@@ -4530,6 +5496,116 @@ def write_archive(save_path, save_stat, snapshot, season_dir, app_dir):
     career_payload = {"fields": list(_CAREER_HISTORY_FIELDS), "by_uid": compact_career_rows}
     _write_json_atomic(data_dir / career_filename, career_payload)
     _write_json_atomic(app_dir / career_filename, career_payload)
+
+    # Resumo do elenco para a pagina "Meu elenco".
+    own_rows = [
+        {"grupo": group, **{k: rec.get(k) for k in (
+            "uid", "name", "age", "positions", "minutes", "starts", "avg_rating", "goals", "assists",
+            "score_overall", "proj_league_score", "wage", "contract_end", "injury_risk", "nivel", "potencial")}}
+        for group, recs in pool_records.items() for rec in recs if rec.get("is_hull")
+    ]
+    notas: dict[str, dict[str, Any]] = defaultdict(dict)
+    for row in own_rows:
+        notas[str(row["uid"])][row["grupo"]] = row["score_overall"]
+    elenco = []
+    emprestados = []
+    # Contratos assinados que ainda vao comecar: quem chega, quem sai e quem ja acertou com outro clube.
+    mudam = {str(uid): m for uid, pl in snapshot["players_by_uid"].items() if (m := _next_move(pl, snapshot["game_date_str"]))}
+    chegando = []
+    for uid, m in mudam.items():
+        if str(m.club_uid) != snapshot["managed_uid"]:
+            continue
+        pl = snapshot["players_by_uid"][int(uid)]
+        chegando.append({"uid": uid, "nome": pl.name, "chega": m.start.isoformat(), "clube": pl.club_name, "idade": pl.age,
+                         "natural": list(pl.natural_positions or ()), "tambem": list(pl.accomplished_positions or ()), "base": False,
+                         "inicio": m.start.isoformat(), "fim": m.end.isoformat() if m.end else None, "salario": m.wage, "notas": {},
+                         **{k: stars(v) for k, v in _ability(pl).items()}, **_fit_profile(pl),
+                         **_season_totals(snapshot["stats_agg"].get(int(uid)) or {})})
+    chegando.sort(key=lambda e: (e["chega"], e["nome"]))
+    for uid, pl in snapshot["players_by_uid"].items():
+        # Quem eu emprestei continua com contrato meu, mas nao joga por mim: fica fora do elenco.
+        if pl.on_loan and str(getattr(pl, "loan_parent_club_uid", None)) == snapshot["managed_uid"]:
+            volta = getattr(pl, "loan_end", None)
+            emprestados.append({"uid": str(uid), "nome": pl.name, "natural": list(pl.natural_positions or ()),
+                                "clube": getattr(pl, "club_name", None), "volta": volta.isoformat() if volta else None,
+                                "salario": pl.contract.wage if pl.contract else None})
+            continue
+        if snapshot["managed_uid"] not in (str(pl.club_uid), str(getattr(pl, "team_club_uid", None))):
+            continue
+        chegou = getattr(pl, "club_join_date", None)
+        elenco.append({"uid": str(uid), "nome": pl.name, "chegou": chegou.isoformat() if chegou else None, "idade": pl.age, "natural": list(pl.natural_positions or ()),
+                       "tambem": list(pl.accomplished_positions or ()), "base": bool(getattr(pl, "team_slot", 0)),
+                       "inicio": pl.contract.start.isoformat() if pl.contract and pl.contract.start else None,
+                       "fim": pl.contract.end.isoformat() if pl.contract and pl.contract.end else None, "valor": pl.transfer_value,
+                       "salario": pl.contract.wage if pl.contract else None, "notas": notas.get(str(uid), {}),
+                       **{k: stars(v) for k, v in _ability(pl).items()},
+                       "lesao_grave": snapshot["own_major"].get(str(uid)),
+                       **_fit_profile(pl),
+                       **snapshot["own_bans"].get(str(uid), {}),
+                       **_season_totals(snapshot["stats_agg"].get(uid) or {})})
+    # Meu elenco lista todo mundo, inclusive quem chegou agora e ainda nao jogou.
+    por_uid = {e["uid"]: e for e in elenco}
+    fora = {e["uid"] for e in emprestados}
+    own_rows = [r for r in own_rows if str(r["uid"]) not in fora]
+    com_linha = {str(r["uid"]) for r in own_rows}
+    for e in elenco:
+        if e["uid"] not in com_linha:
+            pl = snapshot["players_by_uid"][int(e["uid"])]
+            fim = pl.contract.end if pl.contract else None
+            own_rows.append({"grupo": next(iter(_player_groups(tuple(e["natural"][:1]))), None), "uid": e["uid"], "name": e["nome"],
+                             "age": e["idade"], "positions": ";".join(e["natural"]), "minutes": e.get("minutes") or 0,
+                             "avg_rating": e.get("avg_rating"), "goals": e.get("goals"), "assists": e.get("assists"),
+                             "score_overall": None, "wage": e["salario"], "contract_end": fim.isoformat() if fim else None})
+    for r in own_rows:
+        e = por_uid.get(str(r["uid"])) or {}
+        r["base"], r["chegou"] = e.get("base", False), e.get("chegou")
+        r["nivel"], r["potencial"] = e.get("nivel"), e.get("potencial")
+    notas_deles = {(g, str(r["uid"])): r.get("score_overall") for g, recs in pool_records.items() for r in recs}
+    for e in chegando:
+        grupo = next(iter(_player_groups(tuple(e["natural"][:1]))), None)
+        nota = notas_deles.get((grupo, e["uid"]))
+        own_rows.append({"grupo": grupo, "uid": e["uid"], "name": e["nome"], "age": e["idade"], "positions": ";".join(e["natural"]),
+                         "minutes": e.get("minutes") or 0, "avg_rating": e.get("avg_rating"), "goals": e.get("goals"), "assists": e.get("assists"),
+                         "score_overall": nota, "wage": e["salario"], "contract_end": e["fim"], "base": False, "chegou": None,
+                         "chega": e["chega"], "nivel": e.get("nivel"), "potencial": e.get("potencial")})
+    saindo = [{"nome": e["nome"], "natural": e["natural"], "clube": mudam[e["uid"]].club_name, "data": mudam[e["uid"]].start.isoformat()}
+              for e in elenco if e["uid"] in mudam]
+    # Quem fica sem contrato em ate um ano, com opcoes de mercado parecidas para cada um.
+    fin, hoje = snapshot["own_finances"], snapshot["game_date_str"]
+    meu_rep = next((pl.club_reputation for pl in snapshot["players_by_uid"].values() if str(pl.club_uid) == snapshot["managed_uid"] and pl.club_reputation), 0)
+    perto = {g: [r for r in recs if str(r["uid"]) not in mudam]
+             for g, recs in pool_records.items()}
+    # O mes fechado pode estar atrasado: se os contratos de hoje ja somam mais que a folha, vale a soma.
+    if fin.get("teto") is not None:
+        pago = max(fin.get("folha") or 0, sum(e.get("salario") or 0 for e in elenco + emprestados))
+        chega = sum(e["salario"] or 0 for e in chegando)
+        fin = {**fin, "folha": pago, "chega": chega, "livre": fin["teto"] - pago - chega}
+    contratos = {**fin, "mercado": {}}
+    meus = {(g, str(r["uid"])): r for src in (played, pool_records) for g, recs in src.items() for r in recs if r.get("is_hull")}
+    casa = next((snapshot["nations_by_id"].get(pl.club_nation_id, "") for pl in snapshot["players_by_uid"].values()
+                 if str(pl.club_uid) == snapshot["managed_uid"]), "")
+    # Quem chegou ha pouco ainda pode constar na liga do clube antigo: vale a liga da maioria.
+    liga = next((n for n, _ in Counter(r["league"] for r in meus.values() if r.get("league")).most_common(1)), "")
+    da_liga = [r for recs in pool_records.values() for r in recs if liga and r.get("league") == liga]
+    liga_rep = max((r.get("league_rep_proxy") or 0 for r in da_liga if r.get("is_hull")), default=0)
+    liga_max = max((r.get("club_rep") or 0 for r in da_liga), default=0)
+    reguas = {g: _Ruler(recs, g) for g, recs in pool_records.items()}
+    for e in elenco:
+        grupo = next(iter(_player_groups(tuple(e["natural"][:1]))), None)
+        if grupo:
+            contratos["mercado"][e["uid"]] = _replacements(
+                {**meus.get((grupo, e["uid"]), {}), "wage": e["salario"], "nivel": e.get("nivel")}, grupo, perto.get(grupo, []), meu_rep,
+                fin.get("livre") or 0, fin.get("verba") or 0, hoje, casa, liga_rep, liga_max, reguas.get(grupo))
+    carreira = re.sub(r"[^A-Za-z0-9]+", "-", f"{snapshot['career_name']}-{snapshot['managed_uid']}").strip("-")
+    _write_json_atomic(data_dir / "evolucao.json", _save_growth(
+        SEASONS_DIR / "historico" / f"{carreira}.json", snapshot["game_date_str"], snapshot["own_growth"],
+        {u: x["mentoria"] for u, x in ((snapshot["own_tactics"].get("treino") or {}).get("jogadores") or {}).items() if x.get("mentoria")}))
+    _write_json_atomic(data_dir / "regras.json", _update_rules(
+        SEASONS_DIR / "historico" / f"{carreira}-regras.json.gz", snapshot["game_date_str"], snapshot["world"], snapshot["rating_rows"]))
+    _write_json_atomic(data_dir / "elenco.json", {
+        "clube": snapshot["managed_short"], "data": snapshot["game_date_str"], "jogadores": own_rows, "emprestados": emprestados})
+    _write_json_atomic(data_dir / "time.json", {
+        "clube": snapshot["managed_short"], "data": snapshot["game_date_str"], **snapshot["own_tactics"], "contratos": contratos, "chegando": chegando, "saindo": saindo, "elenco": elenco, "emprestados": emprestados})
 
     squad_records.sort(key=lambda r: int(r["minutes"]), reverse=True)
     squad_fieldnames: list[str] = []

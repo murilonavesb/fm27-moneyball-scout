@@ -2,6 +2,8 @@ import { POS_LABELS, collator, getMetricDescription } from "./constants.js";
 import { els, saveShortlist, seasonEndYear, state } from "./state.js";
 import { getProfileDisplayMetrics, renderPlayerProgression, renderRadar } from "./charts.js";
 import { readScalarFilters } from "./filters.js";
+import { compararComElenco } from "./comparar.js";
+import { achado, avaliar, evolucaoHtml, fatosHtml, preparar, pronto, relatorioHtml, resumo, seloHtml } from "./observados.js";
 import {
   computeProjectedLeagueScore,
   getActivePoolTranslationStats,
@@ -156,6 +158,7 @@ export function openPlayerDialog(player, dataset, season = state.season, loadPos
   els.dialogName.textContent = playerName(player);
   els.dialogCopyName.disabled = !player.name;
   els.dialogMeta.textContent = [clubNameOf(player), player.league].filter(Boolean).join(" · ");
+  if (window.Nivel?.ver() && player.nivel != null) els.dialogMeta.insertAdjacentHTML("beforeend", ` ${window.Nivel.html(player.nivel, player.potencial)}`);
 
   const resolvedScore = dataset
     ? resolvePlayerActiveScore(player, dataset, baseline)
@@ -285,7 +288,7 @@ export function openPlayerDialog(player, dataset, season = state.season, loadPos
     ["Natural Positions", parsePlayerPositions(player.positions).join(", ") || "—"],
     ...(accomplishedList.length ? [["Accomplished", accomplishedList.join(", ")]] : []),
     ["Transfer Value", formatPlayerValue(player)],
-    ["Weekly Wage", formatMoney(player.wage)],
+    ["Wage", formatMoney(player.wage, "wage")],
     contractFact,
     ...(clauseFact ? [clauseFact] : []),
     ...(player.club_option_ext ? [["Club Option", "Optional Extension"]] : []),
@@ -342,13 +345,19 @@ export function openPlayerDialog(player, dataset, season = state.season, loadPos
       }
       const verdict = proj.verdict || { label: "Tier Match", tone: "neutral" };
       const diffRep = proj.diffRep ?? 0;
-      const repDeltaStr = proj.isSameLeague
-        ? "Same league"
-        : diffRep > 0
-          ? `+${diffRep} rep step up`
-          : diffRep < 0
-            ? `${diffRep} rep step down`
-            : "Equal rep";
+      // Diz com nome qual liga e a mais forte e por que a nota muda.
+      const PT = document.documentElement.lang !== "en", T = (pt, en) => (PT ? pt : en);
+      const curta = (n) => String(n).replace(/^Brasileirão /, ""), alvoCurto = curta(targetLg), dele = player.league || T("liga dele", "his league");
+      const vereditoTxt = proj.isSameLeague ? T(`Já joga na ${alvoCurto}`, `Already in ${alvoCurto}`)
+        : diffRep <= -250 ? T(`${alvoCurto} é mais fraca`, `${alvoCurto} is weaker`)
+          : diffRep < 250 ? T("Ligas de nível parecido", "Leagues of similar level")
+            : diffRep < 1200 ? T(`${alvoCurto} é um pouco mais forte`, `${alvoCurto} is slightly stronger`)
+              : T(`${alvoCurto} é bem mais forte`, `${alvoCurto} is much stronger`);
+      const caiu = (proj.projDelta ?? 0) < 0;
+      const porqueTxt = proj.isSameLeague || proj.projDelta == null ? ""
+        : diffRep <= -250 && caiu ? T(`Para ele, sair da ${dele} é descer de nível. A nota cai por cautela: longe da média, ela tende a voltar para perto dela quando o jogador muda de clube. Não quer dizer que a ${alvoCurto} seja mais difícil.`, `Leaving ${dele} is a step down for him. The score drops as a precaution: scores far from average tend to move back towards it after a transfer. It does not mean ${alvoCurto} is harder.`)
+          : caiu ? T("A nota cai por cautela: longe da média, ela tende a voltar para perto dela quando o jogador muda de clube.", "The score drops as a precaution: scores far from average tend to move back towards it after a transfer.")
+            : T("A nota sobe porque a estimativa puxa quem está abaixo da média para perto dela.", "The score rises because the estimate pulls below-average players back towards the average.");
 
       const repRounded = Math.round(proj.effRep);
       const proxySourceHints = {
@@ -445,10 +454,10 @@ export function openPlayerDialog(player, dataset, season = state.season, loadPos
       els.dialogTranslationCard.innerHTML = `
         <div class="trans-head">
           <div class="trans-badges">
-            <span class="trans-verdict is-${escapeHtml(verdict.tone)}">${escapeHtml(verdict.label)}</span>
+            <span class="trans-verdict is-${escapeHtml(verdict.tone)}" data-nome>${escapeHtml(vereditoTxt)}</span>
             ${proxyBadgeHtml}
           </div>
-          <span class="trans-gap-text">${escapeHtml(repDeltaStr)}</span>
+          <span class="trans-gap-text" data-nome>${T("Força da liga (reputação)", "League strength (reputation)")}</span>
         </div>
         <div class="trans-tiers" aria-label="League reputation comparison">
           <div class="trans-tier-bar">
@@ -463,6 +472,7 @@ export function openPlayerDialog(player, dataset, season = state.season, loadPos
           </div>
         </div>
         <div class="trans-grid">${rowsHtml.join("")}</div>
+        ${porqueTxt ? `<p class="trans-porque" data-nome>${escapeHtml(porqueTxt)}</p>` : ""}
         ${quickMeHtml}
         <details class="trans-details">
           <summary>Model calibration</summary>
@@ -537,6 +547,12 @@ export function openPlayerDialog(player, dataset, season = state.season, loadPos
   }
   els.dialogRadarPanel.hidden = !dataset;
   els.dialogProfileMetrics.hidden = !dataset;
+  // A mesma regua do topo do perfil, que segue os filtros ligados na busca.
+  const notasDe = dataset && ((p) => {
+    const nota = resolvePlayerActiveScore(p, dataset, baseline).score;
+    return { nota, proj: computeProjectedLeagueScore(p, nota, state.meta, poolStats, dataset.position).projScore, pct: (k) => getPlayerMetricPct(p, k, dataset, baseline) };
+  });
+  compararComElenco(player, dataset, season, loadPositionFn, () => state.dialogOpenToken === openToken, notasDe);
   if (!dataset) {
     state.activeComparePlayers = [];
     resetProgressionUi(options?.preserveProgressionMetric);
@@ -1048,12 +1064,10 @@ export function toggleRowShortlist(player, position = state.pos, season = state.
 function enrichShortlistEntry(entry) {
   const filteredMatch = state.filtered?.find((r) => r.uid === entry.uid);
   const cachedDs = entry.pos_group ? state.cache.get(`${state.season || "latest"}:${entry.pos_group}`) : null;
-  const cachedMatch = filteredMatch || cachedDs?.players?.find((p) => p.uid === entry.uid);
+  const cachedMatch = filteredMatch || cachedDs?.players?.find((p) => p.uid === entry.uid) || achado(entry);
   if (!cachedMatch) return { ...entry, score_label: "Saved Score" };
-  const hasFilteredScore = Boolean(filteredMatch);
-  const roleLabel = hasFilteredScore
-    ? els.role?.selectedOptions?.[0]?.textContent?.trim() || "Role Score"
-    : "Overall Score";
+  // Sempre a nota geral: a da funcao muda com os filtros e nao serve para comparar com o elenco.
+  const roleLabel = "Overall Score";
   return {
     ...entry,
     img_id: cachedMatch.img_id ?? entry.img_id,
@@ -1061,10 +1075,11 @@ function enrichShortlistEntry(entry) {
     club_img_id: cachedMatch.club_img_id ?? entry.club_img_id,
     club: clubNameOf(cachedMatch),
     league: cachedMatch.league ?? entry.league,
+    positions: cachedMatch.positions || entry.positions,
     age: cachedMatch.age ?? entry.age,
     minutes: cachedMatch.minutes ?? entry.minutes,
     avg_rating: cachedMatch.avg_rating ?? entry.avg_rating,
-    active_score: filteredMatch ? filteredMatch.active_score : (cachedMatch.score_overall ?? entry.active_score),
+    active_score: cachedMatch.score_overall ?? null,
     score_label: roleLabel,
     value: cachedMatch.value ?? entry.value,
     value_state: cachedMatch.value_state ?? entry.value_state,
@@ -1090,7 +1105,10 @@ export function filteredShortlist() {
     }
     return true;
   });
-  if (sortBy === "score") {
+  if (sortBy === "recomendacao") {
+    const ordem = new Map(pronto() ? list.map((p) => [p.uid, avaliar(p).ordem]) : []);
+    list.sort((a, b) => (ordem.get(b.uid) ?? 0) - (ordem.get(a.uid) ?? 0) || (b.active_score ?? -1) - (a.active_score ?? -1) || collator.compare(playerName(a), playerName(b)));
+  } else if (sortBy === "score") {
     list.sort((a, b) => {
       const sa = a.active_score != null && Number.isFinite(Number(a.active_score)) ? Number(a.active_score) : -Infinity;
       const sb = b.active_score != null && Number.isFinite(Number(b.active_score)) ? Number(b.active_score) : -Infinity;
@@ -1137,23 +1155,13 @@ export function updateShortlistCompareButton() {
   }
 }
 
-export async function refreshShortlistDatasets(loadPositionFn) {
-  if (!loadPositionFn) return;
-  const groups = [...new Set(Object.values(state.shortlist).map((p) => p.pos_group).filter(Boolean))];
-  let loadedAny = false;
-  await Promise.all(
-    groups.map(async (grp) => {
-      const key = `${state.season || "latest"}:${grp}`;
-      if (state.cache.has(key)) return;
-      try {
-        await loadPositionFn(grp, state.season);
-        loadedAny = true;
-      } catch {
-        // Ignore unavailable position dataset
-      }
-    })
-  );
-  if (loadedAny && els.shortlistDialog?.open) renderShortlist();
+export async function refreshShortlistDatasets() {
+  await preparar().catch((err) => console.error(err));
+  if (!els.shortlistDialog?.open) return;
+  // Nao redesenha enquanto a pessoa digita uma observacao.
+  const campo = document.activeElement?.closest?.(".shortlist-note-input");
+  if (campo) campo.addEventListener("blur", () => renderShortlist(), { once: true });
+  else renderShortlist();
 }
 
 export function renderShortlist() {
@@ -1181,13 +1189,12 @@ export function renderShortlist() {
   const firstCmpUid = [...state.shortlistCompareUids][0];
   const lockedPos = firstCmpUid ? state.shortlist[firstCmpUid]?.pos_group || "" : "";
 
+  const res = document.getElementById("observados-resumo");
+  if (res) { res.textContent = resumo(); res.hidden = !res.textContent; }
+
   els.shortlistBody.innerHTML = items.length
     ? items
         .map((player) => {
-          const scorePill =
-            player.active_score != null && Number.isFinite(Number(player.active_score))
-              ? `<span class="pct-pill ${pctClass(Math.round(Number(player.active_score)))}" title="${escapeHtml(player.score_label || "Role Score")}">${Number(player.active_score).toFixed(1)}</span>`
-              : `<span class="pct-pill pct-mid is-unavailable" title="Score unavailable">—</span>`;
           const isCmp = state.shortlistCompareUids.has(player.uid);
           const posMismatch = Boolean(lockedPos && !isCmp && player.pos_group !== lockedPos);
           const cmpDisabled = !player.pos_group || posMismatch;
@@ -1196,41 +1203,36 @@ export function renderShortlist() {
             : posMismatch
               ? `Only ${lockedPos} players can be compared together`
               : "Select to compare";
-          const posTag = player.pos_group ? `<span class="score-default-tag">${escapeHtml(player.pos_group)}</span>` : "";
           const seasonTag =
             player.season && state.season && player.season !== state.season
               ? `<span class="score-default-tag" title="Saved from season ${escapeHtml(player.season)}">${escapeHtml(player.season)}</span>`
               : "";
           return `
-    <div class="shortlist-item" data-uid="${escapeHtml(player.uid)}">
-      <div class="shortlist-item-check">
+    <article class="shortlist-item ob-card" data-uid="${escapeHtml(player.uid)}">
+      <header class="ob-topo">
         <input type="checkbox" class="shortlist-compare-cb" data-uid="${escapeHtml(player.uid)}" ${
             isCmp ? "checked" : ""
           } ${cmpDisabled ? "disabled" : ""} title="${escapeHtml(cmpTitle)}" aria-label="Select ${escapeHtml(playerName(player))} to compare">
-        <img class="tab-avatar" src="${personImgUrl(player)}" alt="" width="34" height="34" loading="lazy" decoding="async">
-      </div>
-      <div class="shortlist-item-main">
-        <div class="shortlist-item-title">
-          <button type="button" class="player-link" data-action="profile">${escapeHtml(playerName(player))}</button>
-          ${scorePill}
-          ${posTag}
-          ${seasonTag}
-          <img class="tab-crest" src="${clubImgUrl(player.club_img_id || player.club_uid, clubNameOf(player))}" alt="" width="16" height="16" loading="lazy" decoding="async">
-          <span>${escapeHtml(clubNameOf(player))} · Age ${escapeHtml(player.age ?? "?")} · ${escapeHtml(parsePlayerPositions(player.positions).join(", ") || "—")}</span>
+        <img class="tab-avatar" src="${personImgUrl(player)}" alt="" width="44" height="44" loading="lazy" decoding="async">
+        <div class="ob-quem">
+          <div class="ob-nome"><button type="button" class="player-link" data-action="profile">${escapeHtml(playerName(player))}</button>${seloHtml(player)}${seasonTag}</div>
+          <div class="ob-clube"><img class="tab-crest" src="${clubImgUrl(player.club_img_id || player.club_uid, clubNameOf(player))}" alt="" width="16" height="16" loading="lazy" decoding="async"><span>${escapeHtml(clubNameOf(player))} · Age ${escapeHtml(player.age ?? "?")} · ${escapeHtml(parsePlayerPositions(player.positions).join(", ") || "—")}</span></div>
         </div>
-        <div class="subtitle">Mins ${escapeHtml(player.minutes ?? "—")} · Value ${escapeHtml(formatPlayerValue(player))} · Wage ${
-            player.wage == null ? "—" : `${formatMoney(player.wage)}/wk`
-          } · Contract ${escapeHtml(player.contract_end || "—")}</div>
+        <div class="ob-acoes">
+          <button type="button" class="btn secondary" data-action="copy-name" ${player.name ? "" : "disabled"}>Copy Name</button>
+          <button type="button" class="btn secondary remove-shortlist-btn" data-action="remove">Remove</button>
+        </div>
+      </header>
+      ${fatosHtml(player, { valor: formatPlayerValue(player), salario: player.wage == null ? "—" : formatMoney(player.wage, "wage") })}
+      ${relatorioHtml(player)}
+      <footer class="ob-pe">
+        ${evolucaoHtml(player)}
         <div class="shortlist-note-row">
           <input type="text" class="shortlist-note-input" data-action="note" placeholder="Add scout note..." aria-label="Scout note for ${escapeHtml(playerName(player))}" value="${escapeHtml(player.note || "")}">
           <span class="shortlist-note-saved subtitle" aria-live="polite" hidden>Saved</span>
         </div>
-      </div>
-      <div class="dialog-head-actions">
-        <button type="button" class="btn secondary" data-action="copy-name" ${player.name ? "" : "disabled"}>Copy Name</button>
-        <button type="button" class="btn secondary remove-shortlist-btn" data-action="remove">Remove</button>
-      </div>
-    </div>
+      </footer>
+    </article>
   `;
         })
         .join("")

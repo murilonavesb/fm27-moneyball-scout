@@ -5,9 +5,24 @@ import { escapeHtml } from "./utils.js";
 export function getMetricCatalog(dataset) {
   if (state.catalogCache.has(dataset)) return state.catalogCache.get(dataset);
 
+  // Separa o que veio de penalti.
+  const base = (dataset.all_metrics || []).filter((m) => m.key !== "npg_p90" && m.key !== "pxg_p90");
+  const extras = [
+    { key: "npg_p90", label: "Non-pen Goals / 90", higher_is_better: true, category: "Attacking" },
+    { key: "pxg_p90", label: "Penalty xG / 90", higher_is_better: true, category: "Attacking" },
+    ...(window.Nivel?.ver() ? [
+      { key: "nivel", label: "Current level", higher_is_better: true, category: "Stars" },
+      { key: "potencial", label: "Potential", higher_is_better: true, category: "Stars" },
+    ] : []),
+  ];
+  const menos = (a, b) => (Number.isFinite(a) && Number.isFinite(b) ? Math.max(0, Math.round((a - b) * 1000) / 1000) : null);
+  for (const p of dataset.players) {
+    p.npg_p90 = menos(p.goals_p90, p.penalties_scored_p90);
+    p.pxg_p90 = menos(p.xg_p90, p.npxg_p90);
+  }
   const byKey = new Map();
   const list = [];
-  for (const m of dataset.all_metrics || []) {
+  for (const m of [...base, ...extras]) {
     const entry = {
       key: m.key,
       label: m.label,
@@ -231,7 +246,16 @@ export function isShrinkablePer90(key) {
   return Boolean(key) && key.endsWith("_p90") && !key.startsWith("adj_") && key !== "club_gd_p90";
 }
 
-export function getBaselinePool(dataset, minMins, minRep, dynamicPct, options = null) {
+// Pouca amostra puxa a nota para a media; abaixo de 90 minutos nao ha nota.
+export const MIN_CONFIAVEL = 450;
+function notaPoucosMinutos(player, score) {
+  const m = Number(player?.minutes);
+  if (score === null || score === undefined || player?.is_hull || !Number.isFinite(m) || m >= MIN_CONFIAVEL) return score;
+  return m < 90 ? null : 50 + ((score - 50) * m) / MIN_CONFIAVEL;
+}
+
+export function getBaselinePool(dataset, minMinsPedido, minRep, dynamicPct, options = null) {
+  const minMins = Math.max(minMinsPedido, MIN_CONFIAVEL);
   const agePeerPct = Boolean(options?.agePeerPct);
   const shrinkRates = Boolean(options?.shrinkRates);
   const effMinRep = datasetHasClubReputation(dataset) ? minRep : 0;
@@ -881,7 +905,7 @@ export function resolvePlayerActiveScore(player, dataset, baseline) {
   const catalog = getMetricCatalog(dataset);
   const method = cfg?.method || "percentile";
   const enabledItems = (cfg?.metrics || []).filter((m) => m.enabled);
-  const score = scorePlayerEnabledItems(player, dataset, baseline, method, enabledItems, catalog);
+  const score = notaPoucosMinutos(player, scorePlayerEnabledItems(player, dataset, baseline, method, enabledItems, catalog));
   return { score, hasScoreContext: true, meta };
 }
 
@@ -993,6 +1017,7 @@ export function computePoolRows(dataset, scalar, matchesFn) {
 
   const pctKeys = new Set(dataset.metrics.map((m) => m.key));
   for (const item of enabledItems) pctKeys.add(item.key);
+  for (const f of state.statFilters[dataset.position] || []) if (catalog.byKey.has(f.key)) pctKeys.add(f.key);
   const colPrefs = state.colPrefs?.[dataset.position];
   if (colPrefs) {
     for (const [k, vis] of Object.entries(colPrefs)) {
@@ -1026,7 +1051,7 @@ export function computePoolRows(dataset, scalar, matchesFn) {
       }
     }
 
-    const activeScore = computeWeightedScoreFromItems(enabledItems, (item) => rawScores.get(item.key));
+    const activeScore = notaPoucosMinutos(p, computeWeightedScoreFromItems(enabledItems, (item) => rawScores.get(item.key)));
     const proj = computeProjectedLeagueScore(p, activeScore, state.meta, poolStats, dataset.position);
 
     out.push({
@@ -1045,5 +1070,9 @@ export function computePoolRows(dataset, scalar, matchesFn) {
     });
   }
 
+  state.comparacao = {
+    metodo: method, higher: cfgByKey, n: (k) => dists.get(k)?.n || 0,
+    min: baseline.isGlobal || baseline.agePeerPct ? null : Number(baseline.tag.split(":")[0]),
+  };
   return { rows: out, baseline };
 }

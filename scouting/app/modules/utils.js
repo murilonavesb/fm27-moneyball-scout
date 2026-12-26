@@ -53,13 +53,8 @@ export function clubImgUrl(id, name) {
   return `/api/img/club/${encodeURIComponent(id || "")}?name=${encodeURIComponent(name || "Club")}${gParam}`;
 }
 
-export function formatMoney(val) {
-  if (val === null || val === undefined || val === "") return "—";
-  const num = Number(val);
-  if (!Number.isFinite(num)) return "—";
-  if (num >= 1_000_000) return `£${(num / 1_000_000).toFixed(1)}M`;
-  if (num >= 1_000) return `£${Math.round(num / 1_000)}k`;
-  return `£${Math.round(num)}`;
+export function formatMoney(val, kind) {
+  return window.Moeda.fmt(val, kind);
 }
 
 /** Convert height in cm to feet and inches (e.g. 180 -> 5'11"). */
@@ -270,6 +265,7 @@ export function getThemeColors() {
     text: read("text"),
     muted: read("muted"),
     accent: read("accent"),
+    own: read("own") || read("accent"),
     compare: read("compare"),
     compare2: readCompare("compare-2", isDark ? "#4ade80" : "#15803d"),
     compare3: readCompare("compare-3", isDark ? "#c084fc" : "#7e22ce"),

@@ -76,6 +76,7 @@ export const state = {
   shortlist: loadShortlistWithMigration(),
   presets: loadJsonStorage(PRESETS_KEY, {}),
   colPrefs: loadJsonStorage(COLS_KEY, {}),
+  statFilters: {},
   uiPrefs: { ...UI_PREF_DEFAULTS, ...loadJsonStorage(UI_PREFS_KEY, UI_PREF_DEFAULTS) },
   savedViews: loadJsonStorage(SAVED_VIEWS_KEY, []),
   lastView: initialLastView,

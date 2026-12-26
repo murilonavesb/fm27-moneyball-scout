@@ -44,7 +44,29 @@ function getTableViewportMode() {
   return "wide";
 }
 
+// Destaca no cabecalho as colunas com filtro ativo.
+function marcarFiltradas() {
+  els.scoutingTable?.querySelectorAll(".tabulator-header .tabulator-col[tabulator-field]").forEach((col) => {
+    const ativa = Boolean(state.colunasFiltradas?.has(col.getAttribute("tabulator-field")));
+    col.classList.toggle("is-filtrada", ativa);
+    const aviso = col.querySelector(".aviso-filtro");
+    if (ativa && !aviso) {
+      const s = document.createElement("span");
+      s.className = "aviso-filtro sr-only"; s.dataset.nome = ""; s.textContent = window.__t ? " (com filtro)" : " (filtered)";
+      col.querySelector(".tabulator-col-title")?.append(s);
+    } else if (!ativa) aviso?.remove();
+  });
+}
+function dicaCabecalho(e, coluna) {
+  const box = document.createElement("div");
+  for (const t of [coluna.getDefinition().title, ...(state.colunasFiltradas?.get(coluna.getField()) || [])]) {
+    const d = document.createElement("div"); d.textContent = t; box.append(d);
+  }
+  return box;
+}
+
 function syncSortableHeaderKeyboard(table) {
+  marcarFiltradas();
   if (!els.scoutingTable || !table) return;
   const sorters = new Map(table.getSorters().map((s) => [s.field, s.dir]));
   els.scoutingTable.querySelectorAll(".tabulator-col").forEach((colEl) => {
@@ -104,7 +126,9 @@ export function buildTabulatorColumns(dataset) {
     .map((m) => catalog.byKey.get(m.key))
     .filter(Boolean);
 
+  const filtradas = new Set((state.statFilters[pos] || []).map((f) => f.key));
   const isVisible = (field, defaultVis) =>
+    filtradas.has(field) ? true :
     Object.prototype.hasOwnProperty.call(savedCols, field) ? Boolean(savedCols[field]) : defaultVis;
 
   const vpMode = getTableViewportMode();
@@ -116,8 +140,8 @@ export function buildTabulatorColumns(dataset) {
       title: "Player",
       field: "name",
       frozen: !isMobile,
-      width: isMobile ? 185 : isCompact ? 235 : 328,
-      minWidth: isMobile ? 160 : isCompact ? 200 : 240,
+      width: isMobile ? 185 : isCompact ? 220 : 250,
+      minWidth: isMobile ? 160 : isCompact ? 180 : 210,
       hozAlign: "left",
       headerHozAlign: "left",
       sorter: "string",
@@ -231,143 +255,6 @@ export function buildTabulatorColumns(dataset) {
       },
     },
     {
-      title: "Age",
-      field: "age",
-      width: 68,
-      sorter: "number",
-      visible: isVisible("age", true),
-      formatter: (cell) => cell.getValue() ?? "—",
-    },
-    {
-      title: "Pos",
-      field: "positions",
-      width: 96,
-      hozAlign: "left",
-      headerHozAlign: "left",
-      sorter: "string",
-      visible: isVisible("positions", true),
-    },
-    {
-      title: "Nation",
-      field: "nation",
-      width: 112,
-      hozAlign: "left",
-      headerHozAlign: "left",
-      sorter: "string",
-      visible: isVisible("nation", false),
-      formatter: (cell) => escapeHtml(cell.getValue() || "Unknown"),
-    },
-    {
-      title: "Foot",
-      field: "foot",
-      width: 78,
-      hozAlign: "left",
-      headerHozAlign: "left",
-      sorter: "string",
-      visible: isVisible("foot", true),
-    },
-    {
-      title: "League",
-      field: "league",
-      width: 150,
-      hozAlign: "left",
-      headerHozAlign: "left",
-      sorter: "string",
-      visible: isVisible("league", false),
-    },
-    {
-      title: "Mins",
-      field: "minutes",
-      width: 78,
-      sorter: "number",
-      visible: isVisible("minutes", true),
-    },
-    {
-      title: "Value",
-      field: "value",
-      width: 96,
-      sorter: "number",
-      visible: isVisible("value", true),
-      formatter: (cell) => formatPlayerValue(cell.getRow().getData()),
-    },
-    {
-      title: "Wage/wk",
-      field: "wage",
-      width: 102,
-      sorter: "number",
-      sorterParams: { alignEmptyValues: "bottom" },
-      visible: isVisible("wage", true),
-      formatter: (cell) => formatMoney(cell.getValue()),
-    },
-    {
-      title: "Contract",
-      field: "contract_end",
-      width: 110,
-      hozAlign: "left",
-      headerHozAlign: "left",
-      sorter: "string",
-      visible: isVisible("contract_end", true),
-      formatter: (cell) => {
-        const raw = cell.getValue();
-        if (!raw) return "—";
-        const yr = Number(String(raw).slice(0, 4));
-        const exp = Number.isFinite(yr) && yr > 0 && yr <= endYr;
-        return exp
-          ? `<span class="contract-expiring" title="Expiring soon">${escapeHtml(raw)}</span>`
-          : escapeHtml(raw);
-      },
-    },
-    {
-      title: "Release Clause",
-      field: "release_clause",
-      width: 132,
-      sorter: "number",
-      sorterParams: { alignEmptyValues: "bottom" },
-      visible: isVisible("release_clause", false),
-      formatter: (cell) => {
-        const p = cell.getRow().getData();
-        const fee = formatMoney(p.release_clause);
-        if (fee === "—") return "—";
-        const tag = p.clause_active_trigger
-          ? ` <span class="contract-expiring" title="${escapeHtml(p.clause_active_trigger)}">!</span>`
-          : p.bargain_clause
-            ? ` <span class="pct-pill pct-elite" title="Below transfer value">↓</span>`
-            : "";
-        return `${escapeHtml(fee)}${tag}`;
-      },
-    },
-    {
-      title: "Injury Risk",
-      field: "injury_risk",
-      width: 100,
-      hozAlign: "left",
-      headerHozAlign: "left",
-      sorter: "string",
-      sorterParams: { alignEmptyValues: "bottom" },
-      visible: isVisible("injury_risk", false),
-      formatter: (cell) => {
-        const risk = cell.getValue();
-        if (!risk) return "—";
-        const cls = risk === "High" ? "pct-low" : risk === "Moderate" ? "pct-mid" : "pct-good";
-        return `<span class="pct-pill ${cls}">${escapeHtml(risk)}</span>`;
-      },
-    },
-    {
-      title: "Traits",
-      field: "traits",
-      width: 180,
-      hozAlign: "left",
-      headerHozAlign: "left",
-      sorter: "string",
-      sorterParams: { alignEmptyValues: "bottom" },
-      visible: isVisible("traits", false),
-      formatter: (cell) => {
-        const raw = String(cell.getValue() || "");
-        if (!raw) return "—";
-        return escapeHtml(raw.split(";").filter(Boolean).join(", "));
-      },
-    },
-    {
       title: "Role Score",
       field: "active_score",
       width: 112,
@@ -386,6 +273,9 @@ export function buildTabulatorColumns(dataset) {
           p.tracking_reliable === false
             ? ' title="Partial Quick-ME (untracked stats omitted from role score)"'
             : "";
+        if (p.minutes < 450) {
+          return `<span class="pct-pill pct-mid is-unavailable" title="Few minutes: treat this score as a guess">${val.toFixed(1)}</span>`;
+        }
         return `<span class="pct-pill ${pctClass(Math.round(val))}"${quickMeTip}>${val.toFixed(1)}</span>`;
       },
     },
@@ -452,9 +342,160 @@ export function buildTabulatorColumns(dataset) {
         return `<span class="pct-pill ${pctClass(Math.round(val))}" title="${escapeHtml(tip)}">${val.toFixed(1)}</span>${proxyTag}${deltaHtml}`;
       },
     },
+    ...(window.Nivel?.ver() ? [["nivel", "Current level", 122], ["potencial", "Potential", 104]].map(([field, title, width]) => ({
+      title,
+      field,
+      width,
+      sorter: "number",
+      sorterParams: { alignEmptyValues: "bottom" },
+      visible: isVisible(field, true),
+      formatter: (cell) => {
+        const p = cell.getRow().getData();
+        if (field === "nivel") return window.Nivel.html(p.nivel, p.potencial);
+        return p.potencial == null ? "—" : `<span data-nome>${window.Nivel.txt(p.potencial)} ★</span>`;
+      },
+    })) : []),
+    {
+      title: "Age",
+      field: "age",
+      width: 68,
+      sorter: "number",
+      visible: isVisible("age", true),
+      formatter: (cell) => cell.getValue() ?? "—",
+    },
+    {
+      title: "Pos",
+      field: "positions",
+      width: 96,
+      hozAlign: "left",
+      headerHozAlign: "left",
+      sorter: "string",
+      visible: isVisible("positions", true),
+    },
+    {
+      title: "Nation",
+      field: "nation",
+      width: 112,
+      hozAlign: "left",
+      headerHozAlign: "left",
+      sorter: "string",
+      visible: isVisible("nation", false),
+      formatter: (cell) => escapeHtml(cell.getValue() || "Unknown"),
+    },
+    {
+      title: "Foot",
+      field: "foot",
+      width: 78,
+      hozAlign: "left",
+      headerHozAlign: "left",
+      sorter: "string",
+      visible: isVisible("foot", true),
+    },
+    {
+      title: "League",
+      field: "league",
+      width: 150,
+      hozAlign: "left",
+      headerHozAlign: "left",
+      sorter: "string",
+      visible: isVisible("league", false),
+    },
+    {
+      title: "Mins",
+      field: "minutes",
+      width: 78,
+      sorter: "number",
+      visible: isVisible("minutes", true),
+    },
+    {
+      title: "Value",
+      field: "value",
+      width: 96,
+      sorter: "number",
+      visible: isVisible("value", true),
+      formatter: (cell) => formatPlayerValue(cell.getRow().getData()),
+    },
+    {
+      title: "Wage",
+      field: "wage",
+      width: 102,
+      sorter: "number",
+      sorterParams: { alignEmptyValues: "bottom" },
+      visible: isVisible("wage", true),
+      formatter: (cell) => formatMoney(cell.getValue(), "wage"),
+    },
+    {
+      title: "Contract",
+      field: "contract_end",
+      width: 110,
+      hozAlign: "left",
+      headerHozAlign: "left",
+      sorter: "string",
+      visible: isVisible("contract_end", true),
+      formatter: (cell) => {
+        const raw = cell.getValue();
+        if (!raw) return "—";
+        const yr = Number(String(raw).slice(0, 4));
+        const exp = Number.isFinite(yr) && yr > 0 && yr <= endYr;
+        const shown = document.documentElement.lang === "en" ? raw : String(raw).split("-").reverse().join("/");
+        return exp
+          ? `<span class="contract-expiring" title="Expiring soon">${escapeHtml(shown)}</span>`
+          : escapeHtml(shown);
+      },
+    },
+    {
+      title: "Release Clause",
+      field: "release_clause",
+      width: 132,
+      sorter: "number",
+      sorterParams: { alignEmptyValues: "bottom" },
+      visible: isVisible("release_clause", false),
+      formatter: (cell) => {
+        const p = cell.getRow().getData();
+        const fee = formatMoney(p.release_clause);
+        if (fee === "—") return "—";
+        const tag = p.clause_active_trigger
+          ? ` <span class="contract-expiring" title="${escapeHtml(p.clause_active_trigger)}">!</span>`
+          : p.bargain_clause
+            ? ` <span class="pct-pill pct-elite" title="Below transfer value">↓</span>`
+            : "";
+        return `${escapeHtml(fee)}${tag}`;
+      },
+    },
+    {
+      title: "Injury Risk",
+      field: "injury_risk",
+      width: 100,
+      hozAlign: "left",
+      headerHozAlign: "left",
+      sorter: "string",
+      sorterParams: { alignEmptyValues: "bottom" },
+      visible: isVisible("injury_risk", false),
+      formatter: (cell) => {
+        const risk = cell.getValue();
+        if (!risk) return "—";
+        const cls = risk === "High" ? "pct-low" : risk === "Moderate" ? "pct-mid" : "pct-good";
+        return `<span class="pct-pill ${cls}">${escapeHtml(risk)}</span>`;
+      },
+    },
+    {
+      title: "Traits",
+      field: "traits",
+      width: 180,
+      hozAlign: "left",
+      headerHozAlign: "left",
+      sorter: "string",
+      sorterParams: { alignEmptyValues: "bottom" },
+      visible: isVisible("traits", false),
+      formatter: (cell) => {
+        const raw = String(cell.getValue() || "");
+        if (!raw) return "—";
+        return escapeHtml(raw.split(";").filter(Boolean).join(", "));
+      },
+    },
   ];
 
-  const metricSeen = new Set();
+  const metricSeen = new Set(["nivel", "potencial"]);
   const metricColDefs = [];
   for (const m of dataset.metrics || []) {
     metricSeen.add(m.key);
@@ -475,12 +516,14 @@ export function buildTabulatorColumns(dataset) {
     metricSeen.add(m.key);
     metricColDefs.push({ meta: m, defaultVis: false, group: "Catalog Metrics" });
   }
+  metricColDefs.sort((a, b) => filtradas.has(b.meta.key) - filtradas.has(a.meta.key));
 
   for (const { meta, defaultVis, group } of metricColDefs) {
     colGroupByField.set(meta.key, group);
     cols.push({
       title: meta.label,
       field: meta.key,
+      tooltip: (e, cell) => dicaCelula(cell, meta, dataset),
       width: 128,
       minWidth: 100,
       sorter: "number",
@@ -504,11 +547,102 @@ export function buildTabulatorColumns(dataset) {
     });
   }
 
+  // Colunas das estatisticas filtradas ficam logo antes da idade, a vista.
+  if (filtradas.size) {
+    const perto = cols.filter((c) => filtradas.has(c.field));
+    const resto = cols.filter((c) => !filtradas.has(c.field));
+    const i = resto.findIndex((c) => c.field === "age");
+    cols.splice(0, cols.length, ...resto.slice(0, i), ...perto, ...resto.slice(i));
+  }
+
+  porRodape(cols);
+
   const visSig = metricColDefs
     .filter((c) => isVisible(c.meta.key, c.defaultVis))
     .map((c) => c.meta.key)
     .join("|");
   return { cols, colSig: `${visSig}::${hidePcts ? "nopct" : "pct"}::${vpMode}` };
+}
+
+// Explica o valor e a comparacao de uma celula de estatistica.
+function dicaCelula(cell, meta, dataset) {
+  const p = cell.getRow().getData(), valor = formatStat(meta.key, p[meta.key]);
+  const L = (a, b) => (window.__t ? a : b), tr = (s) => (window.__t ? window.__t(s) : s);
+  const nome = tr(meta.label), pos = String(tr(POS_LABELS[dataset.position])).toLowerCase();
+  const cmp = state.comparacao || {}, pct = p.active_pcts?.[meta.key];
+  const linhas = [];
+  if (valor === "—") linhas.push(L("O save não tem esse dado deste jogador.", "The save has no such data for this player."));
+  else if (/ \/ 90$/.test(meta.label)) linhas.push([valor, L("a cada 90 minutos em campo", "for every 90 minutes played")]);
+  else linhas.push([valor, L("número do jogador na temporada", "the player's number this season")]);
+  if (valor !== "—" && pct !== null && pct !== undefined && !state.uiPrefs?.hidePctPills) {
+    const grupo = cmp.min
+      ? L(`dos ${cmp.n(meta.key).toLocaleString()} ${pos} com ${cmp.min}+ minutos e esse dado no save`, `of the ${cmp.n(meta.key).toLocaleString()} ${pos} with ${cmp.min}+ minutes and this data in the save`)
+      : L(`dos ${pos} usados na comparação`, `of the ${pos} in the comparison group`);
+    linhas.push([String(pct), cmp.metodo === "percentile"
+      ? L(`supera cerca de ${pct}% ${grupo}`, `better than about ${pct}% ${grupo}`)
+      : L("de 100, na comparação com a posição", "out of 100, compared with the position")]);
+    if ((cmp.higher?.get(meta.key)?.higher_is_better ?? meta.higher_is_better) === false) {
+      linhas.push(L("Aqui, quanto menos, melhor. A comparação já leva isso em conta.", "Lower is better here. The comparison already accounts for that."));
+    }
+  }
+  if (p.minutes < 450) linhas.push(L(`Jogou só ${p.minutes} minutos: número pouco confiável.`, `Only ${p.minutes} minutes played: not a reliable number.`));
+  const box = document.createElement("div"); box.className = "dica-celula"; box.dataset.nome = "";
+  const t = document.createElement("strong"); t.textContent = nome; box.append(t);
+  for (const l of linhas) {
+    const d = document.createElement("div");
+    if (Array.isArray(l)) { const b = document.createElement("b"); b.textContent = l[0]; d.append(b, ` ${l[1]}`); } else d.textContent = l;
+    box.append(d);
+  }
+  return box;
+}
+
+// Rodape com media, minimo e maximo da lista filtrada. O elenco proprio fica fora da conta.
+const DINHEIRO = { value: "value", release_clause: "value", wage: "wage" };
+const UMA_CASA = new Set(["active_score", "proj_active_score", "age"]);
+function resumoColuna(valores, linhas) {
+  let n = 0, soma = 0, min = Infinity, max = -Infinity;
+  linhas.forEach((p, i) => {
+    const bruto = valores[i];
+    if (p.is_hull || bruto === null || bruto === undefined || bruto === "") return;
+    const v = Number(bruto);
+    if (!Number.isFinite(v)) return;
+    n += 1; soma += v; if (v < min) min = v; if (v > max) max = v;
+  });
+  return n ? { n, media: soma / n, min, max } : null;
+}
+function porRodape(cols) {
+  const L = (a, b) => (window.__t ? a : b);
+  const linhas = (a, b, c, dica = "") =>
+    `<span class="rodape" data-nome title="${escapeHtml(dica)}"><span>${escapeHtml(a)}</span><span>${escapeHtml(b)}</span><span>${escapeHtml(c)}</span></span>`;
+  for (const c of cols) {
+    if (c.field === "name") {
+      c.bottomCalc = () => "";
+      c.bottomCalcFormatter = () => linhas(L("Média", "Average"), L("Mínimo", "Minimum"), L("Máximo", "Maximum"));
+    } else if (c.field === "club") {
+      c.bottomCalc = (v, dados) => dados.filter((p) => !p.is_hull).length;
+      c.bottomCalcFormatter = (cell) => {
+        const n = Number(cell.getValue()) || 0;
+        return linhas(`${n.toLocaleString()} ${n === 1 ? L("jogador", "player") : L("jogadores", "players")}`, L("sem contar o seu time", "excluding your team"), "");
+      };
+    } else if (c.sorter === "number") {
+      const campo = c.field;
+      const f = (v, media) => {
+        if (DINHEIRO[campo]) return formatMoney(v, DINHEIRO[campo]);
+        if (campo === "minutes") return Math.round(v).toLocaleString();
+        if (UMA_CASA.has(campo)) {
+          const d = campo === "age" && !media ? 0 : 1;
+          return v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d });
+        }
+        return formatStat(campo, v);
+      };
+      c.bottomCalc = resumoColuna;
+      c.bottomCalcFormatter = (cell) => {
+        const r = cell.getValue();
+        if (!r) return linhas("—", "—", "—");
+        return linhas(f(r.media, true), f(r.min), f(r.max), L(`Conta feita com ${r.n.toLocaleString()} jogadores que têm esse dado`, `Based on ${r.n.toLocaleString()} players with this data`));
+      };
+    }
+  }
 }
 
 function populateEmptyPlaceholder(wrap) {
@@ -549,7 +683,7 @@ function populateEmptyPlaceholder(wrap) {
     resetBtn.type = "button";
     resetBtn.className = "btn secondary btn-compact";
     resetBtn.dataset.emptyAction = "reset-filters";
-    resetBtn.textContent = "Reset Filters";
+    resetBtn.textContent = "Clear Filters";
     resetBtn.addEventListener("click", () => {
       els.btnResetFilters.click();
     });
@@ -657,7 +791,28 @@ async function tableSetColumnsAndData(cols, rows, posChanged) {
 }
 
 export function getTableHeight() {
-  return state.uiPrefs?.tableExpanded ? "clamp(620px, 84vh, 1300px)" : "clamp(420px, 74vh, 860px)";
+  const cheia = state.uiPrefs?.tableExpanded ? "clamp(620px, 84vh, 1300px)" : "max(440px, calc(100dvh - 268px))";
+  const cabe = alturaDasLinhas();
+  return cabe ? `min(${cabe}px, ${cheia})` : cheia;
+}
+
+// Com poucos jogadores a tabela encolhe e o rodape sobe para logo abaixo do ultimo.
+function alturaDasLinhas() {
+  const box = els.scoutingTable, corpo = box?.querySelector(".tabulator-tableholder");
+  if (!state.tabulatorTable || !corpo) return null;
+  const n = state.filtered.length;
+  if (n > 60) return null;
+  const alt = (q) => box.querySelector(q)?.offsetHeight || 0;
+  const linha = corpo.querySelector(".tabulator-row")?.offsetHeight || 47;
+  const barra = Math.max(corpo.offsetHeight - corpo.clientHeight, 14);
+  return alt(".tabulator-header") + alt(".tabulator-footer") + (n ? n * linha + barra : 200) + 4;
+}
+let alturaAtual = "";
+function ajustarAltura() {
+  const h = getTableHeight();
+  if (h === alturaAtual) return;
+  alturaAtual = h;
+  state.tabulatorTable.setHeight(h);
 }
 
 export async function initOrUpdateTable(dataset, rows, onRowClick) {
@@ -681,7 +836,7 @@ export async function initOrUpdateTable(dataset, rows, onRowClick) {
       columnDefaults: {
         resizable: true,
         headerWordWrap: true,
-        headerTooltip: true,
+        headerTooltip: dicaCabecalho,
         headerSortStartingDir: "desc",
         hozAlign: "right",
         headerHozAlign: "right",
@@ -691,6 +846,7 @@ export async function initOrUpdateTable(dataset, rows, onRowClick) {
       rowFormatter: (row) => {
         const el = row.getElement();
         el.classList.toggle("is-hull", Boolean(row.getData().is_hull));
+        el.classList.toggle("sugerido", Boolean(state.sugeridos?.has(String(row.getData().uid))));
       },
       columns: cols,
     });
@@ -709,6 +865,7 @@ export async function initOrUpdateTable(dataset, rows, onRowClick) {
         });
 
     table.on("rowClick", (e, row) => {
+      if (e.target.closest(".tabulator-calcs")) return;
       if (e.target.closest(".row-star-btn, .row-copy-btn, .row-compare-cb")) return;
       const ds = activeDataset();
       if (ds && onRowClick) onRowClick(row.getData(), ds);
@@ -776,6 +933,8 @@ export async function initOrUpdateTable(dataset, rows, onRowClick) {
   }
 
   if (seq === state.tableUpdateSeq) {
+    marcarFiltradas();
+    ajustarAltura();
     els.tableCaption.textContent = `${POS_LABELS[dataset.position]} — Showing all ${rows.length.toLocaleString()} matching players`;
     updateColumnChooserBadge();
     if (rows.length === 0) {
@@ -824,6 +983,9 @@ export function renderColumnChooser(onColumnsChanged = null) {
       isSorted: sortedFields.has(m.key),
     });
   }
+
+  const naTela = (s) => window.__t?.(s) ?? s;
+  for (const g of groups) g.items.sort((a, b) => naTela(a.title).localeCompare(naTela(b.title), "pt-BR", { numeric: true, sensitivity: "base" }));
 
   els.columnChooserPopover.innerHTML = `
     <div class="popover-search-wrap">

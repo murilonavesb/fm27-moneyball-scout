@@ -1,3 +1,4 @@
+import { renderLegenda, renderTotais } from "./modules/totais.js";
 import {
   CLUB_PAGE_SIZE,
   MIN_FILTERS,
@@ -42,6 +43,7 @@ import {
 } from "./modules/scoring.js";
 import {
   applyViewSnapshot,
+  restaurarFiltros,
   clearDefaultCaps,
   describeActiveDefaultCaps,
   getClubCatalog,
@@ -56,6 +58,7 @@ import {
   renderActiveFilterChips,
   renderAllPopovers,
   renderFacetOptions,
+  soSemClube,
   renderSavedViewsSelect,
   resetAllFilters,
   saveCurrentView,
@@ -63,6 +66,8 @@ import {
   updateSelectedView,
   wirePopoverBehaviors,
 } from "./modules/filters.js";
+import { setupEstat, syncEstat } from "./modules/estat.js";
+import { setupFaixas, syncFaixas } from "./modules/faixas.js";
 import {
   populateScatterAxes,
   renderPlayerProgression,
@@ -80,6 +85,7 @@ import {
   toggleRowShortlist,
   updateShortlistCompareButton,
 } from "./modules/profile.js";
+import { agendar, avaliar, evolucao, preparar } from "./modules/observados.js";
 import {
   getTableHeight,
   initOrUpdateTable,
@@ -213,7 +219,7 @@ function formatSaveMetaText() {
   if (!state.meta) return;
   const seasonLabel = state.meta.season ? `Season ${state.meta.season} · ` : "";
   const gfxNote = isGraphicsWarming ? " · Indexing graphics…" : "";
-  els.saveMeta.textContent = `FM27 · ${seasonLabel}${state.meta.in_game_date || ""} · ${state.meta.save_file || ""} · Stats-Only${gfxNote}`;
+  els.saveMeta.textContent = String(state.meta.in_game_date || "").split("-").reverse().join("/");
 }
 
 function syncGraphicsStatus(status) {
@@ -308,6 +314,48 @@ async function loadPosition(pos, season = state.season) {
   return data;
 }
 
+// Quem tem menos de 450 minutos (ou nenhum) so e baixado quando o filtro pede.
+let minutosAntes = null;
+let tinhaSemClube = false;
+function ajustarMinutosSemClube() {
+  const tem = soSemClube();
+  if (tem && !tinhaSemClube && els.minMins.value !== "0" && !isBootstrapping) {
+    minutosAntes = els.minMins.value;
+    els.minMins.value = "0";
+    showToast("Minimum minutes set to All: free agents have rarely played");
+  } else if (!tem && tinhaSemClube && minutosAntes) {
+    if (els.minMins.value === "0") els.minMins.value = minutosAntes;
+    minutosAntes = null;
+  }
+  tinhaSemClube = tem;
+}
+
+const cargas = new Map();
+function carregarTodos(dataset) {
+  const { pos, season } = state;
+  const key = `${season || "latest"}:${pos}`;
+  if (cargas.has(key)) return cargas.get(key);
+  const base = season ? `/seasons/${encodeURIComponent(season)}/data/` : "data/";
+  const carga = fetch(`${base}${pos}.extra.json`).then(async (res) => {
+    if (res.status === 404) return [];
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { com_jogo, sem_jogo } = await res.json();
+    return [com_jogo, sem_jogo].flatMap(({ fields, rows }) =>
+      rows.map((row) => Object.fromEntries(fields.map((f, i) => [f, row[i]]))));
+  }).then((extras) => {
+    // Objeto novo: os calculos guardados por lista sao refeitos.
+    if (state.cache.get(key) === dataset) {
+      state.cache.set(key, { ...dataset, players: [...dataset.players, ...extras], completo: true });
+    }
+  }).catch(() => {
+    dataset.completo = true;
+    showToast("Could not load players with few minutes");
+  }).finally(() => cargas.delete(key));
+  cargas.set(key, carga);
+  return carga;
+}
+state.carregarTodos = carregarTodos;
+
 function openDialog(player, dataset, season = state.season) {
   captureProfileOpener(player);
   openPlayerDialog(player, dataset, season, loadPosition);
@@ -388,6 +436,13 @@ function populateContractOptions() {
   }
 }
 
+// Origem e horario dos dados que estao na tela.
+let ultimoStatus = null;
+function mostrarFrescor(status = ultimoStatus) {
+  ultimoStatus = status;
+  window.Frescor?.mostrar(document.getElementById("frescor"), state.meta, status);
+}
+
 async function loadMeta(season = state.season) {
   const url = season ? `/seasons/${encodeURIComponent(season)}/data/meta.json` : "data/meta.json";
   const res = await fetch(url);
@@ -402,8 +457,9 @@ async function loadMeta(season = state.season) {
   const crestId = state.meta.club_img_id || state.meta.club_uid || "";
   els.clubCrest.src = clubImgUrl(crestId, shortName);
   els.clubCrest.alt = `${clubName} crest`;
-  els.clubTitle.textContent = `${clubName} — Moneyball Scout`;
+  els.clubTitle.textContent = clubName;
   formatSaveMetaText();
+  mostrarFrescor();
   if (state.meta.save_path && els.saveSelect && [...els.saveSelect.options].some((o) => o.value === state.meta.save_path)) {
     els.saveSelect.value = state.meta.save_path;
   }
@@ -682,7 +738,7 @@ function renderSquadProfiles() {
       : showSquad
         ? "No players in the selected clubs or leagues have enough league minutes for scouting in this position."
         : caps.length
-          ? `No players match current filters (active caps: ${caps.join(", ")}). Try Reset Filters or relax bounds.`
+          ? `No players match current filters (active caps: ${caps.join(", ")}). Try Clear Filters or relax bounds.`
           : "No players match the current scouting filters.";
   els.squadResults.hidden = !showSquad || !state.meta.has_player_search;
   if (els.squadResults.hidden) return;
@@ -741,6 +797,11 @@ function updatePoolSummaryAfterScatter(dataset) {
 function refreshView() {
   const dataset = activeDataset();
   if (!dataset) return;
+  ajustarMinutosSemClube();
+  if (Number(els.minMins.value) < 450 && !dataset.completo) {
+    els.poolSummary.textContent = "Loading players with few minutes…";
+    return carregarTodos(dataset).then(refreshView);
+  }
 
   const { rows, baseline } = computePoolRows(dataset, readScalarFilters(), matchesPlayer);
   rows.sort((a, b) => {
@@ -765,9 +826,12 @@ function refreshView() {
   }
   state.squadLimit = SQUAD_PAGE_SIZE;
   lastPoolMeta = { dataset, rows, baseline };
+  renderTotais(dataset, rows);
 
   els.poolSummary.textContent = formatPoolSummaryText(dataset, rows, baseline);
 
+  syncFaixas();
+  syncEstat();
   renderAllPopovers(dataset);
   renderActiveFilterChips(dataset, refreshView);
   persistLastViewSnapshot();
@@ -858,14 +922,17 @@ async function selectPosition(pos, focusTab = false) {
 function wireEvents() {
   els.tablist.addEventListener("click", (ev) => {
     const tab = ev.target.closest('[role="tab"]');
-    if (tab) selectPosition(tab.dataset.pos);
+    if (!tab) return;
+    // O filtro de posicao da aba anterior zeraria a lista.
+    if (tab.dataset.pos !== state.pos) state.filters.positions.clear();
+    selectPosition(tab.dataset.pos);
   });
 
   els.tablist.addEventListener("keydown", (ev) => {
     const idx = els.tabs.findIndex((t) => t.dataset.pos === state.pos);
     let next = idx;
-    if (ev.key === "ArrowRight") next = (idx + 1) % els.tabs.length;
-    else if (ev.key === "ArrowLeft") next = (idx - 1 + els.tabs.length) % els.tabs.length;
+    if (ev.key === "ArrowRight" || ev.key === "ArrowDown") next = (idx + 1) % els.tabs.length;
+    else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") next = (idx - 1 + els.tabs.length) % els.tabs.length;
     else if (ev.key === "Home") next = 0;
     else if (ev.key === "End") next = els.tabs.length - 1;
     else return;
@@ -873,6 +940,8 @@ function wireEvents() {
     selectPosition(els.tabs[next].dataset.pos, true);
   });
 
+  setupFaixas(refreshView);
+  setupEstat(refreshView);
   wireSearchSuggestions();
   for (const { id } of MIN_FILTERS) {
     els[id].addEventListener(els[id].tagName === "SELECT" ? "change" : "input", refreshView);
@@ -970,6 +1039,23 @@ function wireEvents() {
   els.btnToggleFilters?.addEventListener("click", () => {
     setFiltersCollapsed(!els.filterGrid.hidden, true);
   });
+
+  // Filtro rapido da liga do usuario e seletor de minutos no topo.
+  document.getElementById("btn-my-league")?.addEventListener("click", () => {
+    for (const set of Object.values(state.filters)) set.clear();
+    state.filters.leagues.add(state.meta?.club_league || "Brazil (Other)");
+    els.minMins.value = "450";
+    clearDefaultCaps(refreshView);
+  });
+  const setView = (view) => {
+    const chart = view === "grafico";
+    document.querySelector(".scatter-card").hidden = !chart;
+    document.querySelector(".table-section").hidden = chart;
+    document.querySelectorAll(".segmented [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+    if (chart) setScatterCollapsed(false, false);
+    else state.tabulatorTable?.redraw?.(true);
+  };
+  document.querySelectorAll(".segmented [data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
 
   els.btnClearDefaults?.addEventListener("click", () => {
     clearDefaultCaps(refreshView);
@@ -1149,6 +1235,7 @@ function wireEvents() {
       state.uiPrefs.hidePctPills = !state.uiPrefs.hidePctPills;
       saveUiPrefs();
       syncPctBtn();
+      renderLegenda();
       const dataset = activeDataset();
       if (dataset) initOrUpdateTable(dataset, state.filtered, openDialog);
     });
@@ -1555,18 +1642,26 @@ function wireEvents() {
     downloadCsv(exportRows, `moneyball_scout_${state.pos}.csv`, dataset, visibleFields, headerLabels);
   });
 
-  els.btnExportShortlist.addEventListener("click", () => {
-    const items = filteredShortlist();
+  window.addEventListener("moneyball:shortlist-changed", () => refreshShortlistDatasets());
+  agendar();
+  els.btnExportShortlist.addEventListener("click", async () => {
+    await preparar().catch(() => {});
+    const items = filteredShortlist().map((r) => {
+      const a = avaliar(r);
+      return { ...r, recomendacao: a.rotulo, motivo: [...a.porque, ...a.cuidado].join(" "), evolucao: evolucao(r).texto };
+    });
     if (!items.length) {
       showToast("No shortlisted players to export");
       return;
     }
-    const cols = ["name", "club", "league", "nation", "foot", "age", "positions", "pos_group", "minutes", "avg_rating", "active_score", "value", "wage", "contract_end", "note"];
+    const cols = ["name", "club", "league", "nation", "foot", "age", "positions", "pos_group", "minutes", "avg_rating", "active_score", "value", "wage", "contract_end", "recomendacao", "motivo", "evolucao", "note"];
     const escapeCsv = (v) => {
       const s = String(v ?? "");
       return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replaceAll('"', '""')}"` : s;
     };
-    const headerNames = cols.map((c) => resolveCsvHeaderLabel(c));
+    const EN = document.documentElement.lang === "en";
+    const novos = { active_score: EN ? "Overall Score" : "Nota geral", recomendacao: EN ? "Recommendation" : "Recomendação", motivo: EN ? "Why" : "Motivo", evolucao: EN ? "Progress" : "Evolução" };
+    const headerNames = cols.map((c) => novos[c] || resolveCsvHeaderLabel(c));
     const lines = [
       headerNames.map(escapeCsv).join(","),
       ...items.map((r) => cols.map((c) => escapeCsv(r[c])).join(",")),
@@ -1758,6 +1853,7 @@ function renderServerControls(status) {
 
   syncSaveSelectOptions(status.saves || [], Boolean(status.newest_save_stale));
   updateStaleSaveIndicator(status.newest_save_stale);
+  mostrarFrescor(status);
 }
 
 function formatBuildProgressLabel(status, secs, background = false) {
@@ -1777,7 +1873,7 @@ function formatBuildProgressLabel(status, secs, background = false) {
 async function pollBuildUntilDone(initialStatus, onProgress = null) {
   let latest = initialStatus;
   onProgress?.(latest);
-  const deadline = Date.now() + 300_000;
+  const deadline = Date.now() + 900_000;
   while (latest.building) {
     if (Date.now() > deadline) {
       throw new Error("Timed out waiting for save build");
@@ -1917,17 +2013,21 @@ function wireStaleSaveCheck() {
       syncGraphicsStatus(status);
       syncSaveSelectOptions(status.saves || [], Boolean(status.newest_save_stale));
       updateStaleSaveIndicator(status.newest_save_stale);
+      mostrarFrescor(status);
     } catch {
       // Static fallback
     }
   };
+  setInterval(checkStatus, 30_000);
   window.addEventListener("focus", checkStatus);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) checkStatus();
   });
 }
 
+const urlParamsVaga = new URLSearchParams(location.search);
 async function init() {
+  state.abrindo = true;
   saveShortlist();
   renderSavedViewsSelect();
   syncPanelCollapseStates();
@@ -1955,7 +2055,6 @@ async function init() {
   const urlSeason = params.get("season");
   const urlPos = params.get("pos");
   const urlRole = params.get("role");
-  const hasUrlViewParams = Boolean(urlSeason || urlPos || urlRole);
   const shouldAutoRefresh = params.get("auto_refresh") === "1" && serverStatus?.newest_save_stale;
   if (params.has("auto_refresh")) {
     params.delete("auto_refresh");
@@ -1966,6 +2065,7 @@ async function init() {
 
   if (serverStatus && (!serverStatus.seasons || serverStatus.seasons.length === 0)) {
     isBootstrapping = false;
+    state.abrindo = false;
     state.startupLastView = null;
     if (firstRunCta) firstRunCta.hidden = false;
     const hasSaves = Boolean(serverStatus.saves?.length);
@@ -1988,19 +2088,11 @@ async function init() {
     state.season = urlSeason;
     if (els.seasonSelect) els.seasonSelect.value = urlSeason;
   }
-  const initialPos = urlPos && POS_LABELS[urlPos] ? urlPos : "ST";
-
-  if (
-    els.btnRestoreView &&
-    state.startupLastView &&
-    isNonDefaultView(state.startupLastView) &&
-    !shouldAutoRefresh &&
-    !hasUrlViewParams
-  ) {
-    els.btnRestoreView.hidden = false;
-  } else {
-    state.startupLastView = null;
-  }
+  // Os filtros da ultima visita voltam sozinhos, menos em "Buscar reforco", que ja traz os seus.
+  const guardado = urlParamsVaga.get("vaga") ? null : state.startupLastView;
+  state.startupLastView = null;
+  const ultima = guardado?.pos;
+  const initialPos = urlPos && POS_LABELS[urlPos] ? urlPos : ultima && POS_LABELS[ultima] ? ultima : "ST";
 
   try {
     await loadMeta(state.season);
@@ -2016,9 +2108,59 @@ async function init() {
       refreshRoleSelectOptions(ds, state.scoreConfig.roleSlug);
       await refreshView();
     }
+    if (ok && ds && guardado) {
+      isApplyingStartupView = true;
+      try { await restaurarFiltros(guardado, initialPos, Boolean(urlRole), refreshView); }
+      catch (e) { console.error(e); }
+      finally { isApplyingStartupView = false; }
+    }
+    // Chegou de "Buscar reforco" na tela do time.
+    const vaga = urlParamsVaga.get("vaga");
+    if (vaga) {
+      document.getElementById("btn-my-league")?.click();
+      // O link "Ver na busca" dos substitutos traz tambem o jogador a trocar.
+      const troca = urlParamsVaga.get("troca");
+      let m = null;
+      if (troca) try { m = (await (await fetch(`/seasons/${encodeURIComponent(state.season || (await (await fetch("/seasons/index.json")).json()).latest_season)}/data/time.json`, { cache: "no-store" })).json()).contratos.mercado[troca]; } catch (e) { console.error(e); }
+      if (m?.filtro) {
+        const jovens = urlParamsVaga.has("jovens") && m.filtro_jovens;
+        const f = jovens || m.filtro;
+        if (jovens) m.l = m.jovens;
+        state.filters.leagues.clear();
+        state.statFilters[state.pos] = f.estat.filter((x) => x.key !== "potencial" || window.Nivel?.ver()).map((x) => ({ ...x }));
+        els.minMins.value = String(f.min);
+        els.maxAge.value = "__custom__"; els.maxAgeCustom.value = String(f.idade);
+        els.maxWage.value = "__custom__"; els.maxWageCustom.value = String(f.sal);
+        if (f.ate) {
+          const [a, me] = f.ate.split("-"), o = new Option(window.L(`Acaba até ${me}/${a}`, `Ends by ${a}-${me}`), `ate:${f.ate}`);
+          els.contract.append(o); els.contract.value = o.value;
+        }
+        state.sugeridos = new Set(m.l.map((x) => String(x.uid)));
+      } else for (const t of vaga.split(",")) state.filters.positions.add(t === "STC" ? "ST" : t);
+      await refreshView();
+      if (m) { syncFaixas(); await state.tabulatorBuiltPromise; state.tabulatorTable?.setSort([{ column: "proj_active_score", dir: "desc" }]);
+        // Os tres sugeridos abrem no topo, na ordem da recomendacao; ordenar por uma coluna volta ao normal.
+        const linhas = new Map((state.tabulatorTable?.getRows("active") || []).map((r) => [String(r.getData().uid), r]));
+        for (const x of [...(m.l || [])].reverse()) {
+          const r = linhas.get(String(x.uid)), topo = state.tabulatorTable.getRows("active")[0];
+          if (r && topo && r !== topo) state.tabulatorTable.moveRow(r, topo, true);
+        }
+      }
+      const u = new URL(location.href); u.searchParams.delete("troca"); u.searchParams.delete("jovens"); u.searchParams.delete("vaga"); history.replaceState(null, "", u);
+    }
     syncUrlFromState(true);
+    state.abrindo = false;
+    if (ok) persistLastViewSnapshot();
+    // Ajuste local: "Observados" clicado no menu de Meu time ou Meu elenco.
+    const u = new URL(location.href);
+    if (u.searchParams.has("observados")) {
+      u.searchParams.delete("observados");
+      history.replaceState(null, "", u);
+      els.btnShortlistView.click();
+    }
   } finally {
     isBootstrapping = false;
+    state.abrindo = false;
   }
 
   if (shouldAutoRefresh) {
