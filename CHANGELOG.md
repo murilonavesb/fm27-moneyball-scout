@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- After promotion or relegation, leagues that follow the calendar year use the new division from January, so stars and projections compare you with the right league.
+- Attribute names in Portuguese now match FM ("Finta", "Sem Bola", "Primeiro Toque"). Search also accepts the Brazilian names. Long throws, free kicks, penalties and eccentricity can be filtered too.
 - The average, minimum and maximum for level and potential now show stars, like the rest of the column.
 - Seasons follow the calendar of your league. Where a season fits in one year, as in Brazil, it is saved as "2027" and no longer overwritten in January.
 - Youngsters with very low potential no longer show as able to grow a lot. They now show "Low ceiling".

@@ -3,19 +3,8 @@
 window.Encaixe = (() => {
   const L = window.L;
   const GRUPO = { GK: "GK", DC: "DC", DL: "LAT", DR: "LAT", WBL: "LAT", WBR: "LAT", DM: "DM", MC: "MC", ML: "MEIA", MR: "MEIA", AML: "MEIA", AMR: "MEIA", AMC: "AMC", STC: "STC" };
-  const A = {
-    corners: ["escanteios", "corners"], determination: ["determinação", "determination"], leadership: ["liderança", "leadership"], natural_fitness: ["aptidão física", "natural fitness"], punching: ["soco na bola", "punching"],
-    crossing: ["cruzamento", "crossing"], dribbling: ["drible", "dribbling"], finishing: ["finalização", "finishing"], heading: ["cabeceio", "heading"],
-    long_shots: ["chute de longe", "long shots"], marking: ["marcação", "marking"], off_the_ball: ["movimentação sem bola", "off the ball"], passing: ["passe", "passing"],
-    tackling: ["desarme", "tackling"], vision: ["visão de jogo", "vision"], first_touch: ["domínio", "first touch"], technique: ["técnica", "technique"], flair: ["improviso", "flair"],
-    teamwork: ["trabalho em equipe", "teamwork"], work_rate: ["empenho", "work rate"], acceleration: ["aceleração", "acceleration"], strength: ["força", "strength"],
-    stamina: ["resistência", "stamina"], pace: ["velocidade", "pace"], jumping_reach: ["impulsão", "jumping reach"], bravery: ["coragem", "bravery"], aggression: ["agressividade", "aggression"],
-    agility: ["agilidade", "agility"], balance: ["equilíbrio", "balance"], composure: ["frieza", "composure"], concentration: ["concentração", "concentration"], anticipation: ["antecipação", "anticipation"],
-    decisions: ["decisões", "decisions"], positioning: ["posicionamento", "positioning"], handling: ["segurança com as mãos", "handling"], aerial_reach: ["alcance aéreo", "aerial reach"],
-    command_of_area: ["domínio da área", "command of area"], communication: ["comunicação", "communication"], kicking: ["reposição com o pé", "kicking"], throwing: ["reposição com a mão", "throwing"],
-    one_on_ones: ["um contra um", "one on ones"], reflexes: ["reflexos", "reflexes"], rushing_out: ["saída do gol", "rushing out"],
-  };
-  const nomeA = (k) => (A[k] ? L(...A[k]) : k);
+  const A = window.NomesAtributos;
+  const nomeA = (k) => (A[k] ? L(A[k][1], A[k][2]).toLowerCase() : k);
   const p = (s) => !s ? {} : Object.fromEntries(s.split(" ").map((x) => { const [k, w] = x.split(":"); return [k, Number(w || 1)]; }));
   // Peso 2 = decisivo na vaga; peso 1 = ajuda.
   const PERFIL = {
@@ -186,7 +175,7 @@ window.Encaixe = (() => {
       if (corrida(g) >= 1.9 && folego != null && (folego < -0.4 || j.idade >= 34)) add(2, L(`Muda bastante de lugar entre atacar e defender, e ${j.idade >= 34 ? `tem ${j.idade} anos` : "falta fôlego"}: pode chegar atrasado.`, `Covers a lot of ground between phases and ${j.idade >= 34 ? `is ${j.idade}` : "lacks the engine"}: may arrive late.`));
     }
     const ordem = media(j, { positioning: 2, concentration: 2, teamwork: 1, decisions: 1 }, gs);
-    if (["DC", "LAT", "DM", "MC"].includes(gs) && ordem != null && ordem < -0.4) add(ordem < -0.9 ? 3 : 2, L("Pouco organizado para defender aqui: posicionamento, concentração, trabalho em equipe e decisões ficam abaixo do normal.", "Not disciplined enough to defend here: positioning, concentration, teamwork and decisions are below par."));
+    if (["DC", "LAT", "DM", "MC"].includes(gs) && ordem != null && ordem < -0.4) add(ordem < -0.9 ? 3 : 2, L("Pouco organizado para defender aqui: posicionamento, concentração, trabalho de equipa e decisões ficam abaixo do normal.", "Not disciplined enough to defend here: positioning, concentration, teamwork and decisions are below par."));
     for (const fase of ["com", "sem"]) {
       const f = extremos(j, g, fase, -1).filter((x) => x.w >= 2 && x.z < -0.75);
       if (!f.length) continue;

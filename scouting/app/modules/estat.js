@@ -100,7 +100,7 @@ function menuOutra(painel, cat, usados) {
   const limpo = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const itens = painel.itens(cat)
     .filter((m) => !usados.has(m.key) && (m.category !== "Goalkeeping" || ehAtributo(m.key) || state.pos === "GK"))
-    .map((m) => ({ key: m.key, nome: tr(m.label), grupo: tr(m.category), alvo: limpo(`${tr(m.label)} ${m.label}`) }))
+    .map((m) => ({ key: m.key, nome: tr(m.label), grupo: tr(m.category), alvo: limpo(`${tr(m.label)} ${m.label} ${m.outros || ""}`) }))
     .sort((a, b) => col.compare(a.grupo, b.grupo) || col.compare(semPct(a.nome), semPct(b.nome)));
   const desenhar = () => {
     const q = limpo(busca.value.trim());

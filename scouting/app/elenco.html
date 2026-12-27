@@ -17,8 +17,8 @@
   <section class="table-section"><div class="table-scroll"><table class="squad-table"><thead></thead><tbody></tbody></table></div></section>
   <p class="squad-note" id="emp" hidden></p>
 </main></div></div>
-<script src="moeda.js?v=4"></script><script src="nivel.js?v=5"></script><script src="frescor.js?v=2"></script>
-<script src="lateral.js?v=9"></script><script src="encaixe.js?v=12"></script><script src="evolucao.js?v=7"></script><script src="treino.js?v=6"></script><script src="recomenda.js?v=11"></script><script src="substitutos.js?v=8"></script>
+<script src="moeda.js?v=4"></script><script src="nivel.js?v=5"></script><script src="nomes-atributos.js?v=1"></script><script src="frescor.js?v=2"></script>
+<script src="lateral.js?v=9"></script><script src="encaixe.js?v=13"></script><script src="evolucao.js?v=7"></script><script src="treino.js?v=6"></script><script src="recomenda.js?v=11"></script><script src="substitutos.js?v=8"></script>
 <script>
 const G={ST:L("Atacante","Striker"),W:L("Ponta","Winger"),AM:L("Meia ofensivo","Attacking midfielder"),CM:L("Meio-campo","Central midfielder"),DM:L("Volante","Defensive midfielder"),FB_WB:L("Lateral","Full-back"),CB:L("Zagueiro","Centre-back"),GK:L("Goleiro","Goalkeeper")},O=Object.keys(G).reverse();
 const C=[["grupo",L("Função","Role")],["name",L("Jogador","Player")],["age",L("Idade","Age"),1],["minutes",L("Minutos","Minutes"),1],["avg_rating",L("Nota no FM","FM rating"),1],["goals",L("Gols","Goals"),1],["assists",L("Assist.","Assists"),1],["score_overall",L("Nota do painel","Panel score"),1],...(Nivel.ver()?[["nivel",L("Nível hoje","Level now"),1],["potencial",L("Potencial","Potential"),1]]:[]),["cresce",L("Pode evoluir","Can grow")],["evo",L("Evolução","Progress"),1],["wage",L("Salário ","Wage ")+Moeda.sufixo(),1],["contract_end",L("Contrato","Contract")]];

@@ -1123,6 +1123,27 @@ def _resolve_scheduled_leagues(
     return resolved_clubs, resolved_teams
 
 
+def _current_schedule(
+    fixtures: list[Any],
+    clubs_by_uid: Mapping[int, Any],
+    comps_by_id: Mapping[int, Any],
+    season_start_year: int,
+    year: int,
+    calendar_nations: set[int],
+) -> tuple[dict[int, tuple[str, str]], dict[int, tuple[str, str]]]:
+    """Divisao de cada clube pela tabela de jogos. De janeiro a junho, onde a temporada
+    segue o ano civil, vale a tabela do ano novo, ja com quem subiu e quem caiu."""
+    clubs, teams = _resolve_scheduled_leagues(fixtures, clubs_by_uid, comps_by_id, season_start_year)
+    if year <= season_start_year or not calendar_nations:
+        return clubs, teams
+    own = [f for f in fixtures if f.season_start_year == year
+           and getattr(clubs_by_uid.get(f.home_club_uid), "nation_id", None) in calendar_nations]
+    new_clubs, new_teams = _resolve_scheduled_leagues(own, clubs_by_uid, comps_by_id, year)
+    renewed = set(new_teams.values())
+    return ({**{k: v for k, v in clubs.items() if v not in renewed}, **new_clubs},
+            {**{k: v for k, v in teams.items() if v not in renewed}, **new_teams})
+
+
 def _resolve_scheduled_club_leagues(
     fixtures: Iterable[Any],
     clubs_by_uid: Mapping[int, Any],
@@ -2818,6 +2839,8 @@ _VISIBLE_ATTRS = (
 ).split()
 _VISIBLE_GK_ATTRS = ("handling aerial_reach command_of_area communication kicking throwing one_on_ones reflexes "
                      "rushing_out punching").split()
+# A busca filtra tambem por estes, que nao entram nas analises do time.
+_SEARCH_ATTRS = (*_VISIBLE_ATTRS, "long_throws", "free_kick_taking", "penalty_taking", *_VISIBLE_GK_ATTRS, "eccentricity")
 _FIT_GROUPS = {"GK": ("GK",), "DC": ("DC",), "LAT": ("DL", "DR", "WBL", "WBR"), "DM": ("DM",), "MC": ("MC",),
                "MEIA": ("ML", "MR", "AML", "AMR"), "AMC": ("AMC",), "STC": ("STC",)}
 
@@ -3648,8 +3671,9 @@ def _load_save_snapshot(
         table_club_leagues, table_team_leagues = _resolve_leagues_from_tables(
             league_tables, clubs_by_uid, comps_by_id, rules_by_cid=rules_by_cid
         )
-        scheduled_club_leagues, scheduled_team_leagues = _resolve_scheduled_leagues(
-            fixtures_list, clubs_by_uid, comps_by_id, season_start_year
+        scheduled_club_leagues, scheduled_team_leagues = _current_schedule(
+            fixtures_list, clubs_by_uid, comps_by_id, season_start_year,
+            game_date.year if game_date else season_start_year, calendar_nations,
         )
         resolved_leagues = {**scheduled_club_leagues, **table_club_leagues}
         resolved_team_leagues = {**scheduled_team_leagues, **table_team_leagues}
@@ -5344,7 +5368,7 @@ def _columnar(records: list[dict[str, Any]]) -> dict[str, Any]:
 
 def _attribute_table(uids: Iterable[str], players: Mapping[int, Any]) -> dict[str, Any]:
     """Atributos visiveis (1 a 20) de cada jogador, em uma letra por atributo: A = 1, T = 20, - = sem dado."""
-    names = (*_VISIBLE_ATTRS, *_VISIBLE_GK_ATTRS)
+    names = _SEARCH_ATTRS
     by_uid = {}
     for uid in dict.fromkeys(uids):
         attrs = getattr(players.get(int(uid)) if str(uid).isdigit() else None, "attributes", None)

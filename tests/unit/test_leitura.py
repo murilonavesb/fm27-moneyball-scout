@@ -72,7 +72,7 @@ class SteamLibrary(unittest.TestCase):
 
 class Atributos(unittest.TestCase):
     def test_uma_letra_por_atributo(self):
-        names = (*bm._VISIBLE_ATTRS, *bm._VISIBLE_GK_ATTRS)
+        names = bm._SEARCH_ATTRS
         attrs = types.SimpleNamespace(**{n: 10 for n in names})
         attrs.heading, attrs.finishing, attrs.pace = 20, 1, None
         table = bm._attribute_table(["7", "7", "8", "9", "x"], {
@@ -80,6 +80,23 @@ class Atributos(unittest.TestCase):
         self.assertEqual(list(table["by_uid"]), ["7"])
         read = dict(zip(table["fields"], table["by_uid"]["7"], strict=True))
         self.assertEqual([read[n] for n in ("heading", "finishing", "pace", "passing")], ["T", "A", "-", "J"])
+
+
+class DivisaoDoAno(unittest.TestCase):
+    def _liga(self, nome, ids, ano):
+        return [SimpleNamespace(season_start_year=ano, stage_id=ano * 10 + len(nome), competition_name=nome, competition_id=None,
+                                round=None, round_index=1, home_team_id=a, away_team_id=b, home_club_uid=a, away_club_uid=b,
+                                home_team_slot=0, away_team_slot=0) for a in ids for b in ids if a != b]
+
+    def test_quem_subiu_ja_esta_na_divisao_nova_em_janeiro(self):
+        clubs = {n: SimpleNamespace(uid=n, nation_id=1 if n < 20 else 2, gender=None) for n in range(1, 30)}
+        jogos = (self._liga("Serie B", range(1, 7), 2027) + self._liga("Serie B", range(2, 8), 2028)
+                 + self._liga("League", range(20, 26), 2027) + self._liga("League", range(21, 27), 2028))
+        antes, _ = bm._current_schedule(jogos, clubs, {}, 2027, 2027, {1})
+        depois, _ = bm._current_schedule(jogos, clubs, {}, 2027, 2028, {1})
+        self.assertEqual([k for k in antes if k < 20], [1, 2, 3, 4, 5, 6])
+        self.assertEqual(sorted(k for k in depois if k < 20), [2, 3, 4, 5, 6, 7])  # subiu o 7, caiu o 1
+        self.assertEqual(sorted(k for k in depois if k >= 20), list(range(20, 26)))  # na Europa ainda vale 2027
 
 
 class ViradaDeTemporada(unittest.TestCase):

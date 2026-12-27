@@ -1,0 +1,23 @@
+// Nomes dos atributos como aparecem no FM em portugues. O quarto campo sao outros nomes aceitos na busca.
+window.NomesAtributos = {
+  corners: ["tec", "Cantos", "Corners", "escanteios"], crossing: ["tec", "Cruzamentos", "Crossing", ""], dribbling: ["tec", "Finta", "Dribbling", "drible"],
+  finishing: ["tec", "Finalização", "Finishing", "chute"], first_touch: ["tec", "Primeiro Toque", "First Touch", "domínio de bola"],
+  free_kick_taking: ["tec", "Livres", "Free Kick Taking", "faltas cobrança de falta"], heading: ["tec", "Cabeceamento", "Heading", "cabeceio"],
+  long_shots: ["tec", "Remates de Longe", "Long Shots", "chutes de longe"], long_throws: ["tec", "Lançamentos Longos", "Long Throws", "laterais arremessos longos"],
+  marking: ["tec", "Marcação", "Marking", ""], passing: ["tec", "Passe", "Passing", ""], penalty_taking: ["tec", "Marcação de Penáltis", "Penalty Taking", "pênaltis cobrança de pênalti"],
+  tackling: ["tec", "Desarme", "Tackling", ""], technique: ["tec", "Técnica", "Technique", ""],
+  aggression: ["men", "Agressividade", "Aggression", ""], anticipation: ["men", "Antecipação", "Anticipation", ""], bravery: ["men", "Bravura", "Bravery", "coragem"],
+  composure: ["men", "Compostura", "Composure", "frieza"], concentration: ["men", "Concentração", "Concentration", ""], decisions: ["men", "Decisões", "Decisions", ""],
+  determination: ["men", "Determinação", "Determination", ""], flair: ["men", "Imprevisibilidade", "Flair", "improviso talento"], leadership: ["men", "Liderança", "Leadership", ""],
+  off_the_ball: ["men", "Sem Bola", "Off The Ball", "movimentação"], positioning: ["men", "Posicionamento", "Positioning", ""],
+  teamwork: ["men", "Trabalho de Equipa", "Teamwork", "trabalho em equipe"], vision: ["men", "Visão de Jogo", "Vision", ""], work_rate: ["men", "Índice de Trabalho", "Work Rate", "empenho"],
+  acceleration: ["fis", "Aceleração", "Acceleration", ""], agility: ["fis", "Agilidade", "Agility", ""], balance: ["fis", "Equilíbrio", "Balance", ""],
+  jumping_reach: ["fis", "Impulsão", "Jumping Reach", "salto"], natural_fitness: ["fis", "Aptidão Física", "Natural Fitness", ""],
+  pace: ["fis", "Velocidade", "Pace", ""], stamina: ["fis", "Resistência", "Stamina", "fôlego"], strength: ["fis", "Força", "Strength", ""],
+  aerial_reach: ["gol", "Alcance Aéreo", "Aerial Reach", "jogo aéreo"], command_of_area: ["gol", "Comando de Área", "Command Of Area", "domínio da área"],
+  communication: ["gol", "Comunicação", "Communication", ""], eccentricity: ["gol", "Excentricidade", "Eccentricity", ""],
+  handling: ["gol", "Jogo de Mãos", "Handling", "segurança com as mãos"], kicking: ["gol", "Pontapé", "Kicking", "reposição com o pé"],
+  one_on_ones: ["gol", "Um Para Um", "One On Ones", "um contra um duelos individuais"], punching: ["gol", "Saídas a Punhos (Tendência)", "Punching (Tendency)", "soco na bola"],
+  reflexes: ["gol", "Reflexos", "Reflexes", ""], rushing_out: ["gol", "Saídas (Tendência)", "Rushing Out (Tendency)", "saída do gol"],
+  throwing: ["gol", "Lançamentos", "Throwing", "reposição com a mão"],
+};
