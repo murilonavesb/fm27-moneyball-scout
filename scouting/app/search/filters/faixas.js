@@ -1,5 +1,5 @@
 // Campos livres de minimo e maximo. Eles comandam os controles originais, que ficam escondidos.
-import { els } from "./state.js";
+import { els } from "../core/state.js";
 const M = window.Moeda;
 const F = [
   { k: "age", min: "minAge", max: "maxAge", custom: "maxAgeCustom", off: "99", money: null },

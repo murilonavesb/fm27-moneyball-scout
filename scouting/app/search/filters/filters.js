@@ -8,10 +8,10 @@ import {
   POSITION_TOKENS,
   STATUS_OPTIONS,
   collator,
-} from "./constants.js";
-import { activeDataset, els, FACETS, saveLastView, saveSavedViews, seasonEndYear, state } from "./state.js";
-import { buildScoreConfigFromRole, datasetHasClubReputation, getMetricCatalog, refreshRoleSelectOptions } from "./scoring.js";
-import { syncScatterPresetSelect } from "./charts.js";
+} from "../core/constants.js";
+import { activeDataset, els, FACETS, saveLastView, saveSavedViews, seasonEndYear, state } from "../core/state.js";
+import { buildScoreConfigFromRole, datasetHasClubReputation, getMetricCatalog, refreshRoleSelectOptions } from "../scoring/scoring.js";
+import { syncScatterPresetSelect } from "../charts/charts.js";
 import {
   clubImgUrl,
   clubKeyOf,
@@ -21,7 +21,7 @@ import {
   normalizeSearchText,
   parsePlayerPositions,
   showToast,
-} from "./utils.js";
+} from "../core/utils.js";
 
 export function playerHasStatus(p, status) {
   if (status === "Expiring Soon") {

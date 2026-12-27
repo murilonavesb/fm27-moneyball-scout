@@ -1353,7 +1353,7 @@ def _check_f9_backend(ctx: BackendContext, tier: int) -> list[tuple[str, int, Ca
             }
             ext_pat = re.compile(r"https?://[^\s'\"`<>)]+", re.I)
             hits = []
-            for fn in ("index.html", "styles.css", "app.js"):
+            for fn in ("index.html", "styles/styles.css", "search/app.js"):
                 p = APP_DIR / fn
                 txt = p.read_text(encoding="utf-8")
                 for i, line in enumerate(txt.splitlines(), 1):

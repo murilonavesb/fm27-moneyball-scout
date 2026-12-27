@@ -1,5 +1,5 @@
 // Poe qualquer jogador ao lado de alguem do meu elenco, com as mesmas variaveis da tabela.
-import { escapeHtml, formatMoney, formatStat, playerName } from "./utils.js";
+import { escapeHtml, formatMoney, formatStat, playerName } from "../core/utils.js";
 
 const extras = new Map();
 async function linhaDeQuemJogouPouco(uid, pos, season) {

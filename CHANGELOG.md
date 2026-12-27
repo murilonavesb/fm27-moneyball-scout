@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - **My squad:** who to promote and who to send down, with the reasons.
 - Early in a new season, players with under 450 minutes keep last season's numbers, clearly marked, so search and replacements still work.
 
+### Changed
+
+- The dashboard code is grouped by screen and subject (`team`, `squad`, `search`, `shared`, `i18n`, `styles`) instead of one folder. Page addresses are the same.
+
 ### Fixed
 
 - **Refresh Save:** switching pages while a save is being read no longer looks like it was cancelled. Every page shows the reading in progress and loads the new data when it ends.

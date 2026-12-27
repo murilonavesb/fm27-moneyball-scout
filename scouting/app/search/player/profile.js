@@ -1,7 +1,7 @@
-import { POS_LABELS, collator, getMetricDescription } from "./constants.js";
-import { els, saveShortlist, seasonEndYear, state } from "./state.js";
-import { getProfileDisplayMetrics, renderPlayerProgression, renderRadar } from "./charts.js";
-import { readScalarFilters } from "./filters.js";
+import { POS_LABELS, collator, getMetricDescription } from "../core/constants.js";
+import { els, saveShortlist, seasonEndYear, state } from "../core/state.js";
+import { getProfileDisplayMetrics, renderPlayerProgression, renderRadar } from "../charts/charts.js";
+import { readScalarFilters } from "../filters/filters.js";
 import { compararComElenco } from "./comparar.js";
 import { achado, avaliar, evolucaoHtml, fatosHtml, preparar, pronto, relatorioHtml, resumo, seloHtml } from "./observados.js";
 import {
@@ -12,7 +12,7 @@ import {
   getBaselinePool,
   getPlayerMetricPct,
   resolvePlayerActiveScore,
-} from "./scoring.js";
+} from "../scoring/scoring.js";
 import {
   clubImgUrl,
   clubNameOf,
@@ -27,7 +27,7 @@ import {
   personImgUrl,
   playerName,
   showToast,
-} from "./utils.js";
+} from "../core/utils.js";
 
 let deferredProgressionTimer = null;
 

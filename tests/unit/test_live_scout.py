@@ -45,7 +45,7 @@ class LiveTests(unittest.TestCase):
             self.assertEqual(mb.live_profiles(source), [dict(cached,wage=800)])
 
     def test_all_position_presets_follow_the_web_catalog(self):
-        js=(Path(__file__).resolve().parents[2]/"scouting/app/modules/constants.js").read_text()
+        js=(Path(__file__).resolve().parents[2]/"scouting/app/search/core/constants.js").read_text()
         catalog=js.split("export const SCATTER_PRESETS = {")[1].split("};")[0]
         web={group:[dict(label=label,x=x,y=y) for label,x,y in
                     re.findall(r'label: "([^"]+)", x: "([^"]+)", y: "([^"]+)"',body)]
@@ -646,7 +646,7 @@ class WorldTests(unittest.TestCase):
 
     def test_guide_matches_web(self):
         from scouting.live_scout import GUIDE,GROUPS
-        js=(Path(__file__).resolve().parents[2]/"scouting/app/modules/constants.js").read_text()
+        js=(Path(__file__).resolve().parents[2]/"scouting/app/search/core/constants.js").read_text()
         self.assertEqual(set(GUIDE["pairs"]),set(GROUPS))
         for pos,(a,b) in GUIDE["pairs"].items():
             self.assertIn(f'{pos}: ["{a}", "{b}"]',js.split("export const PROGRESSION_AXES = {")[1])

@@ -1,6 +1,6 @@
 // Relatorio dos Observados. Compara cada um com o elenco, sugere o que fazer e guarda a evolucao entre saves.
-import { state, loadJsonStorage, saveJsonStorage } from "./state.js";
-import { clubNameOf, escapeHtml, parsePlayerPositions } from "./utils.js";
+import { state, loadJsonStorage, saveJsonStorage } from "../core/state.js";
+import { clubNameOf, escapeHtml, parsePlayerPositions } from "../core/utils.js";
 
 const HIST = "moneyball_observados_historico";
 const en = () => document.documentElement.lang === "en";

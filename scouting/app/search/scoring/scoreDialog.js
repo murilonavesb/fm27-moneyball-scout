@@ -1,6 +1,6 @@
-import { METHOD_HINTS, POS_LABELS, getMetricDescription } from "./constants.js";
-import { activeDataset, els, savePresets, state } from "./state.js";
-import { matchesPlayer, readScalarFilters } from "./filters.js";
+import { METHOD_HINTS, POS_LABELS, getMetricDescription } from "../core/constants.js";
+import { activeDataset, els, savePresets, state } from "../core/state.js";
+import { matchesPlayer, readScalarFilters } from "../filters/filters.js";
 import {
   buildScoreConfigFromRole,
   computePoolRows,
@@ -15,7 +15,7 @@ import {
   pctClass,
   playerName,
   showToast,
-} from "./utils.js";
+} from "../core/utils.js";
 
 function syncWeightWarning(warningText = "") {
   if (!els.scoreTotalWeight?.parentElement) return;

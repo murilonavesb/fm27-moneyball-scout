@@ -1,6 +1,6 @@
 # Moneyball 5.8.3 feature audit
 
-The [control guide](in-game-plugin.md#web-app-features-in-fm27) shows where to find each action. This audit covers the scouting workflows in `scouting/app/index.html`, `app.js` and `modules/`. The standalone app remains available. The table combines earlier in-game checks with automated tests. The [5.8.3 retest](PERFORMANCE.md) covered the scan, Continue, background updates, Squad and the league menu.
+The [control guide](in-game-plugin.md#web-app-features-in-fm27) shows where to find each action. This audit covers the scouting workflows in `scouting/app/index.html`, `search/`. The standalone app remains available. The table combines earlier in-game checks with automated tests. The [5.8.3 retest](PERFORMANCE.md) covered the scan, Continue, background updates, Squad and the league menu.
 
 | Workflow | FM27 implementation | Check |
 | --- | --- | --- |

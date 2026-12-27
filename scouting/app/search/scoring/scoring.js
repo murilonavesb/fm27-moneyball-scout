@@ -1,7 +1,7 @@
-import { METHOD_LABELS } from "./constants.js";
-import { els, state } from "./state.js";
-import { escapeHtml } from "./utils.js";
-import { listaAtributos } from "./atributos.js";
+import { METHOD_LABELS } from "../core/constants.js";
+import { els, state } from "../core/state.js";
+import { escapeHtml } from "../core/utils.js";
+import { listaAtributos } from "../filters/atributos.js";
 
 export function getMetricCatalog(dataset) {
   if (state.catalogCache.has(dataset)) return state.catalogCache.get(dataset);

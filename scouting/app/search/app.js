@@ -1,4 +1,4 @@
-import { renderLegenda, renderTotais } from "./modules/totais.js";
+import { renderLegenda, renderTotais } from "./table/totais.js";
 import {
   CLUB_PAGE_SIZE,
   MIN_FILTERS,
@@ -6,7 +6,7 @@ import {
   SCATTER_PRESETS,
   SQUAD_PAGE_SIZE,
   collator,
-} from "./modules/constants.js";
+} from "./core/constants.js";
 import {
   FACETS,
   activeDataset,
@@ -17,7 +17,7 @@ import {
   saveUiPrefs,
   seasonEndYear,
   state,
-} from "./modules/state.js";
+} from "./core/state.js";
 import {
   clubImgUrl,
   clubNameOf,
@@ -32,7 +32,7 @@ import {
   playerName,
   resolveCsvHeaderLabel,
   showToast,
-} from "./modules/utils.js";
+} from "./core/utils.js";
 import {
   buildScoreConfigFromRole,
   computePoolRows,
@@ -40,7 +40,7 @@ import {
   getActiveLeagueTarget,
   getDatasetLeagueTiers,
   refreshRoleSelectOptions,
-} from "./modules/scoring.js";
+} from "./scoring/scoring.js";
 import {
   applyViewSnapshot,
   restaurarFiltros,
@@ -65,17 +65,17 @@ import {
   syncCustomBoundInputs,
   updateSelectedView,
   wirePopoverBehaviors,
-} from "./modules/filters.js";
-import { setupEstat, syncEstat } from "./modules/estat.js";
-import { baixarAtributos, porAtributos } from "./modules/atributos.js";
-import { setupFaixas, syncFaixas } from "./modules/faixas.js";
+} from "./filters/filters.js";
+import { setupEstat, syncEstat } from "./filters/estat.js";
+import { baixarAtributos, porAtributos } from "./filters/atributos.js";
+import { setupFaixas, syncFaixas } from "./filters/faixas.js";
 import {
   populateScatterAxes,
   renderPlayerProgression,
   renderScatter,
   resetScatterZoom,
   syncScatterPresetSelect,
-} from "./modules/charts.js";
+} from "./charts/charts.js";
 import {
   filteredShortlist,
   openPlayerDialog,
@@ -85,16 +85,16 @@ import {
   stepPlayerDialog,
   toggleRowShortlist,
   updateShortlistCompareButton,
-} from "./modules/profile.js";
-import { agendar, avaliar, evolucao, preparar } from "./modules/observados.js";
+} from "./player/profile.js";
+import { agendar, avaliar, evolucao, preparar } from "./player/observados.js";
 import {
   getTableHeight,
   initOrUpdateTable,
   renderColumnChooser,
   updateColumnChooserBadge,
   updateCompareSelectedButton,
-} from "./modules/table.js";
-import { wireScoreDialogEvents } from "./modules/scoreDialog.js";
+} from "./table/table.js";
+import { wireScoreDialogEvents } from "./scoring/scoreDialog.js";
 
 const appErrorBanner = document.getElementById("app-error-banner");
 const firstRunCta = document.getElementById("first-run-cta");

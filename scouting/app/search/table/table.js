@@ -1,8 +1,8 @@
-import { ehAtributo } from "./atributos.js";
-import { POS_LABELS } from "./constants.js";
-import { activeDataset, els, saveColPrefs, seasonEndYear, state } from "./state.js";
-import { toggleRowShortlist } from "./profile.js";
-import { getActiveLeagueTarget, getMetricCatalog } from "./scoring.js";
+import { ehAtributo } from "../filters/atributos.js";
+import { POS_LABELS } from "../core/constants.js";
+import { activeDataset, els, saveColPrefs, seasonEndYear, state } from "../core/state.js";
+import { toggleRowShortlist } from "../player/profile.js";
+import { getActiveLeagueTarget, getMetricCatalog } from "../scoring/scoring.js";
 import {
   clubImgUrl,
   clubNameOf,
@@ -16,7 +16,7 @@ import {
   personImgUrl,
   playerName,
   showToast,
-} from "./utils.js";
+} from "../core/utils.js";
 
 const COPY_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
 const SHARED_SORTER_FIELDS = new Set([

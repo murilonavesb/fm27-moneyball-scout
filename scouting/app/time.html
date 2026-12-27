@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
 <script>try{const s=localStorage.getItem("fm27_moneyball_color_scheme");if(s==="light"||s==="dark")document.querySelector('meta[name="color-scheme"]').content=s}catch{}</script>
-<title data-en="My team">Meu time</title><link rel="stylesheet" href="styles.css?v=8"><link rel="stylesheet" href="ds.css?v=53"></head><body>
+<title data-en="My team">Meu time</title><link rel="stylesheet" href="styles/styles.css?v=8"><link rel="stylesheet" href="styles/ds.css?v=53"></head><body>
 <div class="app-shell"><aside class="sidebar" id="lateral"></aside><div class="app-main"><main class="container">
 <header class="page-head"><h2 id="titulo" data-en="My team">Meu time</h2>
   <div class="time-ctrl"><label class="field inline-field"><span data-en="Tactic">Tática</span><select id="tatica"></select></label>
@@ -32,8 +32,8 @@
 <label class="field" id="m-calw"><span id="cal-rot">Salário no jogo</span><input type="text" id="m-cal" placeholder="10.000" autocomplete="off"></label>
 <button class="btn primary" id="m-ok" data-en="Save">Salvar</button></div><p class="subtitle" id="m-st" role="status"></p></section></div>
 </main></div></div>
-<script src="moeda.js?v=4"></script><script src="nivel.js?v=5"></script><script src="nomes-atributos.js?v=1"></script><script src="frescor.js?v=3"></script>
-<script src="lateral.js?v=10"></script><script src="encaixe.js?v=13"></script><script src="evolucao.js?v=7"></script><script src="treino.js?v=6"></script><script src="recomenda.js?v=11"></script><script src="substitutos.js?v=9"></script><script src="contratos.js?v=8"></script><script src="ordem.js?v=2"></script>
+<script src="shared/moeda.js?v=4"></script><script src="shared/nivel.js?v=5"></script><script src="shared/nomes-atributos.js?v=1"></script><script src="shared/frescor.js?v=3"></script>
+<script src="shared/lateral.js?v=10"></script><script src="team/encaixe.js?v=13"></script><script src="squad/evolucao.js?v=7"></script><script src="team/treino.js?v=6"></script><script src="squad/recomenda.js?v=11"></script><script src="team/substitutos.js?v=9"></script><script src="team/contratos.js?v=8"></script><script src="shared/ordem.js?v=2"></script>
 <script>
 const $=i=>document.getElementById(i),M=window.Moeda;
 const GR={GK:"GK",DC:"CB",DL:"FB_WB",DR:"FB_WB",WBL:"FB_WB",WBR:"FB_WB",DM:"DM",MC:"CM",ML:"W",MR:"W",AML:"W",AMR:"W",AMC:"AM",STC:"ST"};

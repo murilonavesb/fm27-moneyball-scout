@@ -1,6 +1,6 @@
 // Resumo da lista filtrada, logo acima da tabela.
-import { POS_LABELS } from "./constants.js";
-import { els, state } from "./state.js";
+import { POS_LABELS } from "../core/constants.js";
+import { els, state } from "../core/state.js";
 
 const pt = () => Boolean(window.__t);
 const L = (a, b) => (pt() ? a : b);

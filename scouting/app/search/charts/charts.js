@@ -1,6 +1,6 @@
-import { DEFAULT_AXES, METHOD_LABELS, PROGRESSION_AXES, RADAR_MAX_AXES, SCATTER_PRESETS, collator } from "./constants.js";
-import { activeDataset, els, state } from "./state.js";
-import { readScalarFilters } from "./filters.js";
+import { DEFAULT_AXES, METHOD_LABELS, PROGRESSION_AXES, RADAR_MAX_AXES, SCATTER_PRESETS, collator } from "../core/constants.js";
+import { activeDataset, els, state } from "../core/state.js";
+import { readScalarFilters } from "../filters/filters.js";
 import {
   getActiveScoreConfig,
   getActiveScoreMeta,
@@ -8,7 +8,7 @@ import {
   getMetricCatalog,
   getPlayerMetricPct,
   resolvePlayerActiveScore,
-} from "./scoring.js";
+} from "../scoring/scoring.js";
 import {
   clubImgUrl,
   clubNameOf,
@@ -19,7 +19,7 @@ import {
   parsePlayerPositions,
   personImgUrl,
   playerName,
-} from "./utils.js";
+} from "../core/utils.js";
 
 let radarResizeObs = null;
 let radarResizeRaf = null;

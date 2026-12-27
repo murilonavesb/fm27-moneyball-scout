@@ -1,10 +1,10 @@
 // Filtros por estatistica (gols por 90, xG sem penalti...) e por atributo (1 a 20). So encurtam a lista; as notas nao mudam.
-import { state, activeDataset } from "./state.js";
-import { getMetricCatalog } from "./scoring.js";
+import { state, activeDataset } from "../core/state.js";
+import { getMetricCatalog } from "../scoring/scoring.js";
 import { matchesPlayer, positionPopoverFallback, readScalarFilters } from "./filters.js";
 import { ehAtributo } from "./atributos.js";
-import { formatStat, showToast } from "./utils.js";
-import { toggleRowShortlist } from "./profile.js";
+import { formatStat, showToast } from "../core/utils.js";
+import { toggleRowShortlist } from "../player/profile.js";
 
 const en = () => document.documentElement.lang === "en";
 const tr = (s) => (window.__t ? window.__t(s) : s);
