@@ -3,10 +3,13 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   unit:
@@ -15,11 +18,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        # Hosted macOS runners are often unavailable, so macOS runs weekly or by hand.
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["macos-latest"]' || '["ubuntu-latest"]') }}
         python: ["3.12", "3.14"]
-        include:
-          - os: macos-latest
-            python: "3.14"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
