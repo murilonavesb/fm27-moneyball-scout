@@ -67,6 +67,8 @@ def pack_runtime(cache, stage, output):
     for name in ("build_moneyball.py", "live_scout.py", "competition_data.py", "auto_archive.py",
                  "scatter_presets.json", "scout_guide.json"):
         shutil.copyfile(REPO / "scouting" / name, scouting / name)
+    shutil.copytree(REPO / "scouting/moneyball", scouting / "moneyball",
+                    ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copyfile(REPO / "LICENSE", stage / "LICENSE")
 
     def clean(info):

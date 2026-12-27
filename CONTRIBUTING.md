@@ -21,7 +21,8 @@ cd fm27-moneyball-scout
 
 | Path | What it does |
 |---|---|
-| `scouting/build_moneyball.py` | Reads the save, computes scores and recommendations, writes JSON |
+| `scouting/build_moneyball.py` | Entry point: reads the save and writes the JSON |
+| `scouting/moneyball/` | Each step of that: `snapshot` (reading), `leagues`, `player_stats`, `metrics`, `projection`, `scoring`, `club` (recommendations), `training`, `growth`, `archive` (writing) |
 | `scouting/server.py` | Local server for the dashboard and club or player images |
 | `scouting/app/` | The dashboard: plain HTML, CSS and JavaScript, no build step |
 | `scouting/app/team/` | My team: tactic fit, training, contracts and replacements |

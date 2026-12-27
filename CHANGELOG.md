@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ### Changed
 
 - The dashboard code is grouped by screen and subject (`team`, `squad`, `search`, `shared`, `i18n`, `styles`) instead of one folder. Page addresses are the same.
+- The code that reads the save is split by subject in `scouting/moneyball/`. `build_moneyball.py` is still the command to run, and the results are the same.
 
 ### Fixed
 

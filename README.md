@@ -67,7 +67,7 @@ Also inside: line-up on the pitch, player progress over time, who to promote fro
 3. **Your money.** His wage plus half of what is spare. With no transfer budget, only contracts ending within eight months.
 4. **League strength is a weight, not a filter.** Players from weaker leagues lose points, so 20 goals in a much weaker division do not fool you.
 
-No AI model and no black box: it is all arithmetic you can read in [`build_moneyball.py`](scouting/build_moneyball.py).
+No AI model and no black box: it is all arithmetic you can read in [`scouting/moneyball/`](scouting/moneyball).
 
 > [!TIP]
 > Level and potential come from hidden values in the save, shown as stars relative to your league. If that spoils the game for you, untick **Show level and potential**, which also turns off the attribute filter. Recommendations still use them.

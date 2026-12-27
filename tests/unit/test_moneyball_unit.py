@@ -195,7 +195,7 @@ class BuildMoneyballUnitTests(unittest.TestCase):
 
         with (
             mock.patch.object(build_moneyball.fmsave, "open", return_value=_Ctx()),
-            mock.patch.object(build_moneyball, "_club_reputation_map", return_value={10: 5000}),
+            mock.patch.object(build_moneyball.snapshot, "_club_reputation_map", return_value={10: 5000}),
         ):
             snap = build_moneyball._load_save_snapshot(Path("dummy.fm"), {}, {1: "England"})
 
@@ -350,7 +350,7 @@ class BuildMoneyballUnitTests(unittest.TestCase):
 
         with (
             mock.patch.object(build_moneyball.fmsave, "open", return_value=_Ctx()),
-            mock.patch.object(build_moneyball, "_club_reputation_map", return_value={665: 6500, 1129: 7500}),
+            mock.patch.object(build_moneyball.snapshot, "_club_reputation_map", return_value={665: 6500, 1129: 7500}),
         ):
             snap = build_moneyball._load_save_snapshot(Path("dummy.fm"), {}, {1: "England", 2: "Italy", 3: "Brazil"})
 
@@ -573,7 +573,7 @@ class BuildMoneyballUnitTests(unittest.TestCase):
 
         with (
             mock.patch.object(build_moneyball.fmsave, "open", return_value=_Ctx()),
-            mock.patch.object(build_moneyball, "_club_reputation_map", return_value={10: 5000}),
+            mock.patch.object(build_moneyball.snapshot, "_club_reputation_map", return_value={10: 5000}),
         ):
             snap = build_moneyball._load_save_snapshot(Path("dummy.fm"), {}, {1: "England"})
 
@@ -704,7 +704,7 @@ class BuildMoneyballUnitTests(unittest.TestCase):
         )
         with (
             mock.patch.object(build_moneyball.fmsave, "open", return_value=_Ctx()),
-            mock.patch.object(build_moneyball, "_club_reputation_map", return_value={10: 5000}),
+            mock.patch.object(build_moneyball.snapshot, "_club_reputation_map", return_value={10: 5000}),
             mock.patch("fmsave.readers.season_stats.find_season_stats_layout", return_value=unsupported_layout),
             mock.patch("fmsave.readers.season_stats.read_season_stats_section", return_value=(body, walk)),
         ):

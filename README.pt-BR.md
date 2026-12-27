@@ -45,7 +45,7 @@ Se baixou o ZIP em vez de usar o git, abra o Terminal, digite `bash ` (com o esp
 3. **O seu dinheiro:** o salário dele mais metade do que sobra. Sem verba, só entram contratos que acabam em até oito meses.
 4. **A liga pesa, mas não filtra:** quem vem de liga mais fraca perde pontos.
 
-Não há IA nem caixa-preta: é conta, e está toda no [código](scouting/build_moneyball.py).
+Não há IA nem caixa-preta: é conta, e está toda no [código](scouting/moneyball).
 
 ## Dúvidas
 

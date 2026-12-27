@@ -258,6 +258,7 @@ class BackendContext:
             scouting_copy = root / "scouting"
             scouting_copy.mkdir(parents=True, exist_ok=True)
             shutil.copy2(BUILD_SCRIPT, scouting_copy / "build_moneyball.py")
+            shutil.copytree(SCOUTING_DIR / "moneyball", scouting_copy / "moneyball")
             (scouting_copy / "app" / "data").mkdir(parents=True, exist_ok=True)
             (scouting_copy / "seasons").mkdir(parents=True, exist_ok=True)
 

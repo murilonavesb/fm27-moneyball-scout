@@ -61,7 +61,7 @@ class SteamLibrary(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             home, other = Path(tmp) / "Steam/steamapps/common/Football Manager 27", Path(tmp) / "Games"
             home.parent.parent.mkdir(parents=True)
-            with mock.patch.object(bm, "DEFAULT_FM27_INSTALL_DIR", home):
+            with mock.patch.object(bm.names, "DEFAULT_FM27_INSTALL_DIR", home):
                 self.assertEqual(bm._steam_fm27_dir(), home)
                 (home.parent.parent / "libraryfolders.vdf").write_text(f'"libraryfolders" {{ "1" {{ "path"\t\t"{other}" }} }}')
                 self.assertEqual(bm._steam_fm27_dir(), home)

@@ -57,7 +57,8 @@ def _fmsave_package_mtime_ns() -> int | None:
 def _runtime_fingerprint() -> tuple[int | None, int | None, int | None]:
     return (
         _path_mtime_ns(_SERVER_SCRIPT),
-        _path_mtime_ns(_BUILD_SCRIPT),
+        max((t for t in map(_path_mtime_ns, (_BUILD_SCRIPT, *_BUILD_SCRIPT.parent.glob("moneyball/*.py"))) if t),
+            default=None),
         _fmsave_package_mtime_ns(),
     )
 
