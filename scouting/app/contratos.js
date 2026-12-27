@@ -41,7 +41,7 @@ window.Contratos = (() => {
     const l = [...D.elenco, ...(D.chegando || [])].filter((q) => q.uid !== p.uid && (q.natural.includes(pos) || q.natural.some((x) => ctx.GR[x] === g) || q.tambem?.includes(pos))).map((q) => {
       const jogou = (q.minutes || 0) >= 450 && (p.minutes || 0) >= 450, nv = ver() && q.nivel != null && p.nivel != null;
       const dn = nv ? q.nivel - p.nivel : 0, dr = jogou ? rend(q) - rend(p) : 0, bom = (nv || jogou) && dn >= -0.3 && dr >= -0.15;
-      return { q, bom, fica: q.fim && q.fim > p.fim, dn: dn + dr * 2 };
+      return { q, bom, fica: q.fim && q.fim > (p.fim || D.data), dn: dn + dr * 2 };
     }).sort((a, b) => (b.bom && b.fica) - (a.bom && a.fica) || b.bom - a.bom || b.dn - a.dn);
     const ok = l.filter((x) => x.bom && x.fica), quase = l.filter((x) => x.bom && !x.fica);
     return { l, ok, quase, s: ok.length ? "sim" : quase.length ? "renovar" : "nao" };
@@ -79,19 +79,24 @@ window.Contratos = (() => {
 
   function tela(box, D, H, ctx) {
     if (!box) return; box.replaceChildren(); const F = D.contratos || {}, hoje = new Date(D.data), dias = (d) => Math.round((new Date(d) - hoje) / 864e5);
-    const l = D.elenco.filter((p) => p.fim && dias(p.fim) <= 365);
+    // Sem data no save (o contrato venceu e nada novo foi assinado) e o caso mais urgente, nao um a esconder.
+    const l = D.elenco.filter((p) => (p.fim ? dias(p.fim) <= 365 : p.salario));
     if (!l.length) { box.append(el("p", "squad-note", L("Ninguém fica sem contrato nos próximos 12 meses.", "Nobody runs out of contract in the next 12 months."))); return; }
     const ord = { renovar: 0, barato: 1, sair: 2 }, X = l.map((p) => { const v = valorDele(p, D, H, ctx), c = cobertura(p, D, ctx), r = resposta(p); return { p, v, c, r, t: teto(p, v, D), pl: plano(p, v, c, r, D) }; })
-      .sort((a, b) => ord[a.v.d] - ord[b.v.d] || RECUSA.includes(b.r) - RECUSA.includes(a.r) || b.v.n - a.v.n);
-    const fim = X.map((x) => x.p.fim).sort()[0], seis = new Date(fim); seis.setUTCDate(1); seis.setUTCMonth(seis.getUTCMonth() - 5); const livre = seis.toISOString().slice(0, 10), renova = X.filter((x) => x.v.d === "renovar" && !RECUSA.includes(x.r));
+      .sort((a, b) => Boolean(a.p.fim) - Boolean(b.p.fim) || ord[a.v.d] - ord[b.v.d] || RECUSA.includes(b.r) - RECUSA.includes(a.r) || b.v.n - a.v.n);
+    const semData = X.filter((x) => !x.p.fim).map((x) => x.p.nome), fim = X.map((x) => x.p.fim).filter(Boolean).sort()[0], seis = new Date(fim || D.data); seis.setUTCDate(1); seis.setUTCMonth(seis.getUTCMonth() - 5); const livre = seis.toISOString().slice(0, 10), renova = X.filter((x) => x.v.d === "renovar" && !RECUSA.includes(x.r));
     // Aumento de renovacao vale na hora: reparte o que sobra da folha hoje, na ordem da lista.
     let resta = F.livre != null ? Math.max(0, F.livre) : Infinity;
     for (const x of X) { if (x.v.d !== "renovar" || RECUSA.includes(x.r)) continue; const quer = x.t - x.p.salario, da = Math.min(quer, resta); x.falta = da < quer; x.t = x.p.salario + da; resta -= da; }
     for (const x of X) if (RECUSA.includes(x.r) && x.v.d === "renovar") { const da = Math.min(x.t - x.p.salario, Math.max(0, F.livre ?? Infinity)); x.t = x.p.salario + da; }
     const fica = D.elenco.filter((p) => !l.includes(p)).reduce((s, p) => s + (p.salario || 0), 0) + (F.chega || 0), custo = renova.reduce((s, x) => s + x.t, 0);
     const ul = el("ul", "ct-resumo"), cx = (b, t) => { const li = el("li"); li.append(el("b", "", b), el("span", "", t)); ul.append(li); };
-    cx(L(`${X.length} jogadores`, `${X.length} players`), L(`ficam sem contrato em até 12 meses, o primeiro em ${data(fim)}`, `run out within 12 months, the first on ${data(fim)}`));
-    cx(dias(livre) > 0 ? L(`${dias(livre)} ${dias(livre) === 1 ? "dia" : "dias"}`, `${dias(livre)} ${dias(livre) === 1 ? "day" : "days"}`) : L("Já começou", "Already open"), L(`para outros clubes poderem acertar com eles de graça (${data(livre)}, seis meses antes do fim)`, `until other clubs can agree free deals with them (${data(livre)}, six months before the end)`));
+    const n = X.length - semData.length;
+    if (semData.length) cx(L(`${semData.length} sem data de fim`, `${semData.length} with no end date`), L(`${lista(semData)}: o save não traz até quando vai o contrato. Confira no FM antes dos outros`, `${lista(semData)}: the save holds no contract end. Check them in FM first`));
+    if (fim) {
+      cx(L(`${n} ${n === 1 ? "jogador" : "jogadores"}`, `${n} ${n === 1 ? "player" : "players"}`), L(`${n === 1 ? "fica" : "ficam"} sem contrato em até 12 meses, o primeiro em ${data(fim)}`, `${n === 1 ? "runs" : "run"} out within 12 months, the first on ${data(fim)}`));
+      cx(dias(livre) > 0 ? L(`${dias(livre)} ${dias(livre) === 1 ? "dia" : "dias"}`, `${dias(livre)} ${dias(livre) === 1 ? "day" : "days"}`) : L("Já começou", "Already open"), L(`para outros clubes poderem acertar com eles de graça (${data(livre)}, seis meses antes do fim)`, `until other clubs can agree free deals with them (${data(livre)}, six months before the end)`));
+    }
     if (F.livre != null) {
       const vem = (D.chegando || []).length, conta = vem ? L(`, já contando ${vem === 1 ? "1 contratação" : `${vem} contratações`} que vão chegar (${sal(F.chega)})`, `, including ${vem} signed ${vem === 1 ? "player" : "players"} still to arrive (${sal(F.chega)})`) : "";
       if (F.livre < 0) cx(sal(-F.livre), L("acima do teto de salários", "over the wage cap") + conta + L(". Não sobra para aumentos nem reforços sem alguém sair", ". No room for rises or signings unless someone leaves"));
@@ -106,7 +111,7 @@ window.Contratos = (() => {
     for (const x of X) {
       const { p, v, c } = x, r = b.insertRow(), ab = aberto === p.uid, c1 = r.insertCell(), bt = el("button", "nome-bt", p.nome); r.className = "clicavel"; bt.type = "button"; bt.dataset.uid = p.uid; bt.setAttribute("aria-expanded", ab);
       const abre = () => { aberto = ab ? null : p.uid; redesenha(p.uid); }; bt.onclick = (e) => { e.stopPropagation(); abre(); }; r.onclick = (e) => { if (!e.target.closest("select")) abre(); };
-      c1.append(bt, el("small", "", `${L(`${p.idade} anos`, `age ${p.idade}`)}, ${ctx.NO[p.natural[0]].toLowerCase()}`)); r.insertCell().textContent = M.fmt(p.salario, "wage"); r.insertCell().textContent = data(p.fim);
+      c1.append(bt, el("small", "", `${L(`${p.idade} anos`, `age ${p.idade}`)}, ${ctx.NO[p.natural[0]].toLowerCase()}`)); r.insertCell().textContent = M.fmt(p.salario, "wage"); r.insertCell().append(p.fim ? data(p.fim) : el("strong", "aviso", L("Sem data", "No date")));
       const c4 = r.insertCell(); c4.textContent = p.avg_rating != null && p.minutes ? n2(p.avg_rating) : "—"; c4.append(el("small", "", `${p.minutes || 0} min` + (p.last_season ? L(", temp. passada", ", last season") : "")));
       const s = el("select", "ct-resp"); s.setAttribute("aria-label", L("Resposta de ", "Answer from ") + p.nome);
       s.append(...Object.entries(RESP).map(([k, n]) => new Option(L(...n), k)).sort((a, z) => a.text.localeCompare(z.text, L("pt-BR", "en")))); s.value = x.r; s.onchange = () => { salvar(p, s.value); aberto = p.uid; redesenha(p.uid); }; r.insertCell().append(s);

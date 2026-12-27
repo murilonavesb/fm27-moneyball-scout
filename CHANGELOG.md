@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Fixed
 
+- **Contracts:** players whose contract has no end date in the save now appear first instead of being left out.
 - Early in a season, players whose numbers come from another division (after promotion, relegation or a transfer) are projected from that division, your own squad included. The comparison now says where the numbers come from and warns when the stronger player today is the other one.
 - Replacements for a player below your league's level are never weaker than him.
 - After promotion or relegation, leagues that follow the calendar year use the new division from January, so stars and projections compare you with the right league.
