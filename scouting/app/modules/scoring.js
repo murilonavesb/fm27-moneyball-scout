@@ -1,6 +1,7 @@
 import { METHOD_LABELS } from "./constants.js";
 import { els, state } from "./state.js";
 import { escapeHtml } from "./utils.js";
+import { listaAtributos } from "./atributos.js";
 
 export function getMetricCatalog(dataset) {
   if (state.catalogCache.has(dataset)) return state.catalogCache.get(dataset);
@@ -46,7 +47,10 @@ export function getMetricCatalog(dataset) {
       list.push(entry);
     }
   }
-  const catalog = { list, byKey, defaultKeys };
+  // Atributos ficam fora de "list": servem para filtrar e ver na tabela, nunca para a nota.
+  const atributos = listaAtributos(dataset);
+  for (const m of atributos) byKey.set(m.key, m);
+  const catalog = { list, byKey, defaultKeys, atributos };
   state.catalogCache.set(dataset, catalog);
   return catalog;
 }

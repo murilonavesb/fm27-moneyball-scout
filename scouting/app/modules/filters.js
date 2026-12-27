@@ -193,6 +193,7 @@ export function matchesPlayer(p, scalar, omitFacet = null) {
   if (omitFacet !== "stats") {
     for (const f of state.statFilters[state.pos] || []) {
       if (f.value === null) continue;
+      if (p[f.key] === undefined && f.key.startsWith("at_")) continue; // temporada lida sem atributos
       const v = window.Nivel ? window.Nivel.filtro(f.key, p[f.key]) : p[f.key];
       if (!Number.isFinite(v) || (f.op === "min" ? v < f.value : v > f.value)) return false;
     }
@@ -658,7 +659,7 @@ export function persistLastViewSnapshot() {
 // e os de estatistica sao os daquela posicao, igual a trocar de aba dentro da pagina.
 export async function restaurarFiltros(snap, pos, comFuncao, refreshFn) {
   const s = structuredClone(snap), mesma = (s.pos || "ST") === pos;
-  const uteis = (l) => (Array.isArray(l) ? l : []).filter((f) => f?.key && Number.isFinite(f.value) && (window.Nivel?.ver() || !["nivel", "potencial"].includes(f.key)));
+  const uteis = (l) => (Array.isArray(l) ? l : []).filter((f) => f?.key && Number.isFinite(f.value) && !window.Nivel?.escondido(f.key));
   const todas = s.statsTodas || { [s.pos || "ST"]: s.stats || [] };
   for (const [p, l] of Object.entries(todas)) state.statFilters[p] = uteis(l);
   s.stats = todas[pos] || [];
@@ -728,7 +729,7 @@ export async function applyViewSnapshot(snap, selectPositionFn, refreshFn) {
     if (els.maxWageCustom) els.maxWageCustom.value = String(snap.scalars?.maxWageCustom ?? "");
     syncCustomBoundInputs();
     const targetPos = snap.pos || state.pos;
-    state.statFilters[targetPos] = (snap.stats || []).filter((f) => f?.key && Number.isFinite(f.value) && (window.Nivel?.ver() || !["nivel", "potencial"].includes(f.key))).map((f) => ({ ...f }));
+    state.statFilters[targetPos] = (snap.stats || []).filter((f) => f?.key && Number.isFinite(f.value) && !window.Nivel?.escondido(f.key)).map((f) => ({ ...f }));
     if (targetPos !== state.pos && selectPositionFn) {
       await selectPositionFn(targetPos);
     }
@@ -930,7 +931,7 @@ export function renderActiveFilterChips(dataset, onRefresh) {
   }
 
   for (const f of state.statFilters[state.pos] || []) {
-    if (f.value === null) continue;
+    if (f.value === null || (f.key.startsWith("at_") && !dataset.atributos)) continue;
     const nome = getMetricCatalog(dataset).byKey.get(f.key)?.label || f.key;
     const v = document.documentElement.lang === "en" ? String(f.value) : String(f.value).replace(".", ",");
     chips.push({ type: "stat", key: f.key, label: `${window.__t ? window.__t(nome) : nome} ${f.op === "min" ? "≥" : "≤"} ${v}` });

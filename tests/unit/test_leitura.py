@@ -3,6 +3,7 @@ import os
 import sys
 import tempfile
 import time
+import types
 import unittest
 from datetime import date
 from pathlib import Path
@@ -67,6 +68,18 @@ class SteamLibrary(unittest.TestCase):
                 game = other / "steamapps/common/Football Manager 27"
                 game.mkdir(parents=True)
                 self.assertEqual(bm._steam_fm27_dir(), game)
+
+
+class Atributos(unittest.TestCase):
+    def test_uma_letra_por_atributo(self):
+        names = (*bm._VISIBLE_ATTRS, *bm._VISIBLE_GK_ATTRS)
+        attrs = types.SimpleNamespace(**{n: 10 for n in names})
+        attrs.heading, attrs.finishing, attrs.pace = 20, 1, None
+        table = bm._attribute_table(["7", "7", "8", "9", "x"], {
+            7: types.SimpleNamespace(attributes=attrs), 8: types.SimpleNamespace(attributes=None)})
+        self.assertEqual(list(table["by_uid"]), ["7"])
+        read = dict(zip(table["fields"], table["by_uid"]["7"], strict=True))
+        self.assertEqual([read[n] for n in ("heading", "finishing", "pace", "passing")], ["T", "A", "-", "J"])
 
 
 class ViradaDeTemporada(unittest.TestCase):

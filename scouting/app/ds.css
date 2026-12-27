@@ -151,7 +151,7 @@ body{font-size:14px;line-height:1.45}
 .filter-grid .estat-grupo select,.filter-grid .estat-grupo input{min-block-size:36px;inline-size:100%;padding:6px 10px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface);color:var(--text);font:inherit;font-size:13px}
 .estat-linha input[aria-invalid="true"]{border-color:var(--danger)}
 .estat-add .multi-trigger{inline-size:190px}
-#btn-estat-outra{anchor-name:--anchor-estat}#pop-estat{position-anchor:--anchor-estat}
+#btn-estat-outra{anchor-name:--anchor-estat}#pop-estat{position-anchor:--anchor-estat}#btn-atrib-outra{anchor-name:--anchor-atrib}#pop-atrib{position-anchor:--anchor-atrib}
 .popover-grupo{padding:10px 10px 4px;font-size:12px;font-weight:650;color:var(--muted)}
 /* Uma so seta para todos os menus */
 select:not([multiple]),.multi-trigger{--seta:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23849089' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.500 4.500 3.500 3.500 3.500-3.500'/%3E%3C/svg%3E");

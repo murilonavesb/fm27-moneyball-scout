@@ -35,7 +35,7 @@ Se baixou o ZIP em vez de usar o git, abra o Terminal, digite `bash ` (com o esp
 - **Instruções da equipe:** o que manter, o que testar, quem ajuda e o que você perde.
 - **Base:** quem subir, quem descer e por quê.
 - **Treino e evolução:** foco individual sugerido, quem ainda pode crescer, mentoria e progresso ao longo do tempo.
-- **Busca no mundo todo:** filtros por estatística a cada 90 minutos, salário, contrato, nível e potencial, com gráficos e exportação.
+- **Busca no mundo todo:** filtros por estatística a cada 90 minutos, atributos, salário, contrato, nível e potencial, com gráficos e exportação.
 - **Português e inglês**, valores em real ou libra, por semana ou por mês.
 
 ## Como ele escolhe um substituto
@@ -59,7 +59,7 @@ Não há IA nem caixa-preta: é conta, e está toda no [código](scouting/build_
 
 **O que acontece quando vira a temporada?** A que acabou continua no seletor de temporada. Até o jogador fazer 450 minutos na nova, aparecem os números da passada, marcados com o ano.
 
-**E se eu não quiser ver o potencial?** Desmarque **Mostrar nível e potencial**. As recomendações continuam usando esses dados.
+**E se eu não quiser ver o potencial?** Desmarque **Mostrar nível e potencial**, que também desliga o filtro de atributos. As recomendações continuam usando esses dados.
 
 **Funciona no Windows?** Ainda não. Só foi testado em Mac com Apple silicon. [Ajuda é bem-vinda](CONTRIBUTING.md).
 

@@ -120,6 +120,7 @@ export function formatStat(key, val) {
   if (val === null || val === undefined || val === "") return "—";
   const num = Number(val);
   if (!Number.isFinite(num)) return "—";
+  if (key.startsWith("at_")) return Number.isInteger(num) ? String(num) : num.toFixed(1);
   if (key.endsWith("_pct") || key === "save_pct" || key === "clean_sheet_pct") {
     return `${num.toFixed(1)}%`;
   }

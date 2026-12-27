@@ -5342,6 +5342,19 @@ def _columnar(records: list[dict[str, Any]]) -> dict[str, Any]:
     return {"fields": fields, "rows": [[r.get(k) for k in fields] for r in records]}
 
 
+def _attribute_table(uids: Iterable[str], players: Mapping[int, Any]) -> dict[str, Any]:
+    """Atributos visiveis (1 a 20) de cada jogador, em uma letra por atributo: A = 1, T = 20, - = sem dado."""
+    names = (*_VISIBLE_ATTRS, *_VISIBLE_GK_ATTRS)
+    by_uid = {}
+    for uid in dict.fromkeys(uids):
+        attrs = getattr(players.get(int(uid)) if str(uid).isdigit() else None, "attributes", None)
+        if attrs is None:
+            continue
+        values = (getattr(attrs, n, None) for n in names)
+        by_uid[uid] = "".join(chr(64 + v) if isinstance(v, int) and 1 <= v <= 20 else "-" for v in values)
+    return {"fields": list(names), "by_uid": by_uid}
+
+
 def _write_scored_groups(
     pool_records: dict[str, list[dict[str, Any]]],
     baselines: Mapping[str, list[dict[str, Any]]],
@@ -5563,6 +5576,8 @@ def write_archive(save_path, save_stat, snapshot, season_dir, app_dir):
                 "com_jogo": _columnar(played.get(group, [])),
                 "sem_jogo": _columnar([r for r in extra_records.get(group, []) if not r["minutes"]]),
             })
+            _write_json_atomic(data_dir / f"{group}.attrs.json", _attribute_table(
+                (r["uid"] for r in (*pool_records[group], *extra_records.get(group, []))), snapshot["players_by_uid"]))
     extra_job = _side_job(write_extra)
     all_metrics = _materialize_all_metrics(
         [r for recs in pool_records.values() for r in recs] + squad_records

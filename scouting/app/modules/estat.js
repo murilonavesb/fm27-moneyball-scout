@@ -1,7 +1,8 @@
-// Filtros por estatistica (gols por 90, xG sem penalti...). So encurtam a lista; as notas nao mudam.
+// Filtros por estatistica (gols por 90, xG sem penalti...) e por atributo (1 a 20). So encurtam a lista; as notas nao mudam.
 import { state, activeDataset } from "./state.js";
 import { getMetricCatalog } from "./scoring.js";
 import { matchesPlayer, positionPopoverFallback, readScalarFilters } from "./filters.js";
+import { ehAtributo } from "./atributos.js";
 import { formatStat, showToast } from "./utils.js";
 import { toggleRowShortlist } from "./profile.js";
 
@@ -21,9 +22,33 @@ const RAPIDAS = {
 };
 const col = new Intl.Collator("pt-BR", { numeric: true, sensitivity: "base" });
 const semPct = (s) => s.replace(/^%\s*(de |do |dos |das |da )?/, "");
-const box = document.getElementById("estat");
+const ATRIBUTOS = {
+  GK: ["reflexes", "handling", "one_on_ones", "aerial_reach", "positioning"],
+  CB: ["heading", "jumping_reach", "marking", "tackling", "positioning", "strength"],
+  FB_WB: ["crossing", "tackling", "pace", "stamina", "marking"],
+  DM: ["tackling", "positioning", "passing", "stamina", "decisions"],
+  CM: ["passing", "vision", "first_touch", "stamina", "decisions"],
+  AM: ["passing", "vision", "technique", "first_touch", "finishing"],
+  W: ["dribbling", "crossing", "pace", "acceleration", "finishing"],
+  ST: ["finishing", "heading", "off_the_ball", "composure", "pace"],
+};
+// Os dois blocos dividem a mesma lista de filtros; cada um cuida do seu tipo.
+const PAINEIS = [
+  {
+    id: "estat", meu: (k) => !ehAtributo(k), itens: (cat) => cat.list,
+    rapidas: () => ["nivel", "potencial", ...(RAPIDAS[state.pos] || [])],
+    outra: () => L("Outra estatística", "Another stat"), busca: () => L("Buscar estatística...", "Search stats..."),
+    varias: () => L("Estatísticas", "Statistics"), vazio: () => L("Nenhuma estatística encontrada", "No stats found"),
+  },
+  {
+    id: "atrib", meu: ehAtributo, itens: (cat) => cat.atributos,
+    rapidas: () => (ATRIBUTOS[state.pos] || []).map((k) => `at_${k}`),
+    outra: () => L("Outro atributo", "Another attribute"), busca: () => L("Buscar atributo...", "Search attributes..."),
+    varias: () => L("Atributos", "Attributes"), vazio: () => L("Nenhum atributo encontrado", "No attributes found"),
+  },
+];
+for (const p of PAINEIS) { p.box = document.getElementById(p.id); p.desenhado = ""; }
 const ativos = () => (state.statFilters[state.pos] ||= []);
-let desenhado = "";
 let refresh = () => {};
 
 function valores(ds, key) {
@@ -40,41 +65,41 @@ function el(tag, cls, text) {
   if (text != null) e.textContent = text;
   return e;
 }
-function adicionar(key) {
+function adicionar(painel, key) {
   const meta = getMetricCatalog(activeDataset()).byKey.get(key);
   ativos().push({ key, op: meta.higher_is_better ? "min" : "max", value: null });
-  desenhado = "";
+  painel.desenhado = "";
   refresh();
-  box.querySelector(".estat-linha:last-of-type input")?.focus();
+  [...painel.box.querySelectorAll(".estat-linha input")].at(-1)?.focus();
 }
 
 // Mesmo menu de Ligas e Clubes: botao, busca e lista.
-function menuOutra(cat, usados) {
+function menuOutra(painel, cat, usados) {
   const btn = el("button", "multi-trigger");
   btn.type = "button";
-  btn.id = "btn-estat-outra";
-  btn.setAttribute("popovertarget", "pop-estat");
+  btn.id = `btn-${painel.id}-outra`;
+  btn.setAttribute("popovertarget", `pop-${painel.id}`);
   btn.setAttribute("aria-haspopup", "dialog");
   btn.setAttribute("aria-expanded", "false");
-  btn.append(el("span", "trigger-label", L("Outra estatística", "Another stat")));
+  btn.append(el("span", "trigger-label", painel.outra()));
   const pop = el("div", "filter-popover");
-  pop.id = "pop-estat";
+  pop.id = `pop-${painel.id}`;
   pop.popover = "auto";
   pop.setAttribute("role", "dialog");
-  pop.setAttribute("aria-label", L("Outra estatística", "Another stat"));
+  pop.setAttribute("aria-label", painel.outra());
   const wrap = el("div", "popover-search-wrap");
   const busca = el("input", "popover-search");
   busca.type = "search";
-  busca.placeholder = L("Buscar estatística...", "Search stats...");
+  busca.placeholder = painel.busca();
   busca.setAttribute("aria-label", busca.placeholder);
   wrap.append(busca);
   const list = el("div", "popover-list");
   list.setAttribute("role", "listbox");
-  list.setAttribute("aria-label", L("Estatísticas", "Statistics"));
+  list.setAttribute("aria-label", painel.varias());
   pop.append(wrap, list);
   const limpo = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const itens = cat.list
-    .filter((m) => !usados.has(m.key) && (m.category !== "Goalkeeping" || state.pos === "GK"))
+  const itens = painel.itens(cat)
+    .filter((m) => !usados.has(m.key) && (m.category !== "Goalkeeping" || ehAtributo(m.key) || state.pos === "GK"))
     .map((m) => ({ key: m.key, nome: tr(m.label), grupo: tr(m.category), alvo: limpo(`${tr(m.label)} ${m.label}`) }))
     .sort((a, b) => col.compare(a.grupo, b.grupo) || col.compare(semPct(a.nome), semPct(b.nome)));
   const desenhar = () => {
@@ -96,10 +121,10 @@ function menuOutra(cat, usados) {
       o.setAttribute("aria-selected", "false");
       o.tabIndex = -1;
       o.append(el("span", "opt-label", m.nome));
-      o.onclick = () => { pop.hidePopover(); adicionar(m.key); };
+      o.onclick = () => { pop.hidePopover(); adicionar(painel, m.key); };
       list.append(o);
     }
-    if (!achados.length) list.append(el("div", "popover-empty", L("Nenhuma estatística encontrada", "No stats found")));
+    if (!achados.length) list.append(el("div", "popover-empty", painel.vazio()));
   };
   busca.oninput = desenhar;
   pop.addEventListener("keydown", (e) => {
@@ -143,16 +168,16 @@ function dica(linha, f, ds) {
   };
 }
 
-export function syncEstat() {
-  const ds = activeDataset();
-  if (!ds || !box) return;
-  const cat = getMetricCatalog(ds);
-  const lista = ativos();
+function desenharPainel(painel, ds, cat) {
+  const { box } = painel;
+  if (!box) return;
+  if (painel.id === "atrib" && !cat.atributos.length) return;
+  const lista = ativos().filter((f) => painel.meu(f.key));
   const sig = `${state.pos}|${document.documentElement.lang}|${JSON.stringify(lista)}`;
   const focado = box.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
-  if (sig !== desenhado && !focado) {
-    desenhado = sig;
-    const linhas = lista.map((f, i) => {
+  if (sig !== painel.desenhado && !focado) {
+    painel.desenhado = sig;
+    const linhas = lista.map((f) => {
       const nome = tr(cat.byKey.get(f.key)?.label || f.key);
       const row = el("div", "estat-linha");
       const op = el("select");
@@ -163,7 +188,7 @@ export function syncEstat() {
       const inp = el("input");
       inp.type = "text";
       inp.inputMode = "decimal";
-      inp.placeholder = L("Valor", "Value");
+      inp.placeholder = ehAtributo(f.key) ? L("1 a 20", "1 to 20") : L("Valor", "Value");
       inp.setAttribute("aria-label", nome);
       inp.value = f.value === null ? "" : String(f.value).replace(".", en() ? "." : ",");
       let t;
@@ -181,7 +206,7 @@ export function syncEstat() {
       const x = el("button", "btn-link", L("Tirar", "Remove"));
       x.type = "button";
       x.setAttribute("aria-label", L(`Tirar ${nome}`, `Remove ${nome}`));
-      x.onclick = () => { lista.splice(i, 1); desenhado = ""; refresh(); };
+      x.onclick = () => { const l = ativos(); l.splice(l.indexOf(f), 1); painel.desenhado = ""; refresh(); };
       const topo = el("button", "btn-link estat-topo");
       topo.type = "button";
       row.append(el("strong", "", nome), op, inp, topo, x, el("span", "estat-dica"));
@@ -189,17 +214,31 @@ export function syncEstat() {
     });
     const usados = new Set(lista.map((f) => f.key));
     const add = el("div", "estat-add");
-    for (const k of ["nivel", "potencial", ...(RAPIDAS[state.pos] || [])]) {
+    for (const k of painel.rapidas()) {
       if (usados.has(k) || !cat.byKey.has(k)) continue;
       const b = el("button", "btn secondary btn-compact", `+ ${tr(cat.byKey.get(k).label)}`);
       b.type = "button";
-      b.onclick = () => adicionar(k);
+      b.onclick = () => adicionar(painel, k);
       add.append(b);
     }
-    add.append(...menuOutra(cat, usados));
+    add.append(...menuOutra(painel, cat, usados));
     box.replaceChildren(...linhas, add);
   }
   box.querySelectorAll(".estat-linha").forEach((row, i) => lista[i] && dica(row, lista[i], ds));
+}
+
+export function syncEstat() {
+  const ds = activeDataset();
+  if (!ds || !document.getElementById("estat")) return;
+  const cat = getMetricCatalog(ds);
+  const tem = cat.atributos.length > 0 && Boolean(ds.atributos);
+  document.getElementById("atrib").hidden = !tem;
+  const aviso = document.getElementById("atrib-aviso");
+  aviso.hidden = tem;
+  aviso.textContent = tem ? "" : window.Nivel?.ver()
+    ? L("Esta temporada foi lida sem os atributos. Clique em Atualizar save.", "This season was read without attributes. Click Refresh Save.")
+    : L("Ligue \"Mostrar nível e potencial\" no menu para usar este filtro.", "Turn on \"Show level and potential\" in the menu to use this filter.");
+  for (const painel of PAINEIS) desenharPainel(painel, ds, cat);
   const obs = document.getElementById("btn-observar");
   const novos = state.filtered.filter((p) => !p.is_hull && !state.shortlist[p.uid]).length;
   obs.disabled = !novos || novos > 50;

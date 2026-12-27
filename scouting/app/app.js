@@ -67,6 +67,7 @@ import {
   wirePopoverBehaviors,
 } from "./modules/filters.js";
 import { setupEstat, syncEstat } from "./modules/estat.js";
+import { baixarAtributos, porAtributos } from "./modules/atributos.js";
 import { setupFaixas, syncFaixas } from "./modules/faixas.js";
 import {
   populateScatterAxes,
@@ -307,9 +308,11 @@ async function loadPosition(pos, season = state.season) {
   const key = `${season || "latest"}:${pos}`;
   if (state.cache.has(key)) return state.cache.get(key);
   const url = season ? `/seasons/${encodeURIComponent(season)}/data/${pos}.json` : `data/${pos}.json`;
-  const res = await fetch(url);
+  const [res, atributos] = await Promise.all([fetch(url), baixarAtributos(url.slice(0, -`${pos}.json`.length), pos)]);
   if (!res.ok) throw new Error(`Failed loading ${url}`);
   const data = await res.json();
+  data.atributos = atributos;
+  porAtributos(data.players, atributos);
   state.cache.set(key, data);
   return data;
 }
@@ -345,6 +348,7 @@ function carregarTodos(dataset) {
   }).then((extras) => {
     // Objeto novo: os calculos guardados por lista sao refeitos.
     if (state.cache.get(key) === dataset) {
+      porAtributos(extras, dataset.atributos);
       state.cache.set(key, { ...dataset, players: [...dataset.players, ...extras], completo: true });
     }
   }).catch(() => {

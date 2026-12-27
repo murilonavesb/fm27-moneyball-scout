@@ -1,3 +1,4 @@
+import { ehAtributo } from "./atributos.js";
 import { POS_LABELS } from "./constants.js";
 import { activeDataset, els, saveColPrefs, seasonEndYear, state } from "./state.js";
 import { toggleRowShortlist } from "./profile.js";
@@ -510,11 +511,11 @@ export function buildTabulatorColumns(dataset) {
     metricSeen.add("avg_rating");
     metricColDefs.push({ meta: catalog.byKey.get("avg_rating"), defaultVis: false, group: "Catalog Metrics" });
   }
-  for (const m of catalog.list) {
+  for (const m of [...catalog.list, ...catalog.atributos]) {
     if (metricSeen.has(m.key) || m.key === "minutes") continue;
     if (!isVisible(m.key, false)) continue;
     metricSeen.add(m.key);
-    metricColDefs.push({ meta: m, defaultVis: false, group: "Catalog Metrics" });
+    metricColDefs.push({ meta: m, defaultVis: false, group: ehAtributo(m.key) ? "Attributes" : "Catalog Metrics" });
   }
   metricColDefs.sort((a, b) => filtradas.has(b.meta.key) - filtradas.has(a.meta.key));
 
@@ -573,6 +574,7 @@ function dicaCelula(cell, meta, dataset) {
   const linhas = [];
   if (valor === "—") linhas.push(L("O save não tem esse dado deste jogador.", "The save has no such data for this player."));
   else if (/ \/ 90$/.test(meta.label)) linhas.push([valor, L("a cada 90 minutos em campo", "for every 90 minutes played")]);
+  else if (ehAtributo(meta.key)) linhas.push([valor, L("de 20, o atributo dele no FM", "out of 20, his attribute in FM")]);
   else linhas.push([valor, L("número do jogador na temporada", "the player's number this season")]);
   if (valor !== "—" && pct !== null && pct !== undefined && !state.uiPrefs?.hidePctPills) {
     const grupo = cmp.min
@@ -585,7 +587,7 @@ function dicaCelula(cell, meta, dataset) {
       linhas.push(L("Aqui, quanto menos, melhor. A comparação já leva isso em conta.", "Lower is better here. The comparison already accounts for that."));
     }
   }
-  if (p.minutes < 450) linhas.push(L(`Jogou só ${p.minutes} minutos: número pouco confiável.`, `Only ${p.minutes} minutes played: not a reliable number.`));
+  if (p.minutes < 450 && !ehAtributo(meta.key)) linhas.push(L(`Jogou só ${p.minutes} minutos: número pouco confiável.`, `Only ${p.minutes} minutes played: not a reliable number.`));
   const box = document.createElement("div"); box.className = "dica-celula"; box.dataset.nome = "";
   const t = document.createElement("strong"); t.textContent = nome; box.append(t);
   for (const l of linhas) {
@@ -628,6 +630,7 @@ function porRodape(cols) {
       const campo = c.field;
       const f = (v, media) => {
         if (DINHEIRO[campo]) return formatMoney(v, DINHEIRO[campo]);
+        if (campo === "nivel" || campo === "potencial") return `${window.Nivel.txt(v)} ★`;
         if (campo === "minutes") return Math.round(v).toLocaleString();
         if (UMA_CASA.has(campo)) {
           const d = campo === "age" && !media ? 0 : 1;
@@ -635,7 +638,8 @@ function porRodape(cols) {
         }
         return formatStat(campo, v);
       };
-      c.bottomCalc = resumoColuna;
+      const estrelas = campo === "nivel" || campo === "potencial"; // mesma escala de 0,5 a 5 da coluna
+      c.bottomCalc = estrelas ? (v, d) => resumoColuna(v.map(window.Nivel.meia), d) : resumoColuna;
       c.bottomCalcFormatter = (cell) => {
         const r = cell.getValue();
         if (!r) return linhas("—", "—", "—");
@@ -958,6 +962,7 @@ export function renderColumnChooser(onColumnsChanged = null) {
     { title: "Player & Contract", items: [] },
     { title: "Position Defaults", items: [] },
     { title: "Catalog Metrics", items: [] },
+    { title: "Attributes", items: [] },
   ];
   for (const c of cols) {
     const def = c.getDefinition();
@@ -972,10 +977,10 @@ export function renderColumnChooser(onColumnsChanged = null) {
       isSorted: sortedFields.has(field),
     });
   }
-  for (const m of catalog.list) {
+  for (const m of [...catalog.list, ...catalog.atributos]) {
     if (seenFields.has(m.key) || m.key === "minutes") continue;
     seenFields.add(m.key);
-    groups[2].items.push({
+    groups[ehAtributo(m.key) ? 3 : 2].items.push({
       title: m.label,
       field: m.key,
       visible: Boolean(savedCols[m.key]),

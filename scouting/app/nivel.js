@@ -4,6 +4,8 @@ window.Nivel = (() => {
   const en = () => (localStorage.getItem("moneyball_idioma") || (/^pt/i.test(navigator.language) ? "pt" : "en")) === "en";
   const L = (pt, e) => (en() ? e : pt);
   const ver = () => localStorage.getItem(CH) !== "0";
+  // Numeros que o FM pode esconder de voce: somem quando o interruptor esta desligado.
+  const escondido = (chave) => !ver() && (chave === "nivel" || chave === "potencial" || String(chave).startsWith("at_"));
   // Na tela, de meia em meia estrela, de 0,5 a 5, como no FM.
   const meia = (v) => (v == null ? null : Math.max(0.5, Math.min(5, Math.round(v * 2) / 2)));
   const txt = (v) => (v == null ? "?" : meia(v).toLocaleString(en() ? "en-GB" : "pt-BR"));
@@ -20,9 +22,9 @@ window.Nivel = (() => {
     const l = document.createElement("label"), c = document.createElement("input"), s = document.createElement("span");
     l.className = "ver-nivel"; l.dataset.nome = ""; c.type = "checkbox"; c.checked = ver();
     s.textContent = L("Mostrar nível e potencial", "Show level and potential");
-    l.title = L("São números que o FM esconde. Desligue para depender só do olheiro.", "FM hides these. Turn off to rely on your scouts only.");
+    l.title = L("São números que o FM esconde. Desligue para depender só do olheiro. Também desliga o filtro de atributos.", "FM hides these. Turn off to rely on your scouts only. This also turns off the attribute filter.");
     c.onchange = () => { localStorage.setItem(CH, c.checked ? "1" : "0"); location.reload(); };
     l.append(c, s); alvo.append(l);
   }
-  return { ver, filtro, html, txt, meia, botao };
+  return { ver, escondido, filtro, html, txt, meia, botao };
 })();
