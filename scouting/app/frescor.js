@@ -46,3 +46,11 @@ window.Frescor = (() => {
   }
   return { mostrar };
 })();
+// Quando a leitura do save comecou. Fica guardado para o tempo continuar certo ao trocar de pagina.
+window.Leitura = (() => {
+  const K = "moneyball_leitura";
+  const ler = () => { try { const n = Number(localStorage.getItem(K)); return n > 0 && Date.now() - n < 9e5 ? n : 0; } catch { return 0; } };
+  const marcar = () => { try { localStorage.setItem(K, Date.now()); } catch { /* sem armazenamento, o tempo recomeca */ } };
+  const limpar = () => { try { localStorage.removeItem(K); } catch { /* idem */ } };
+  return { ler, marcar, limpar };
+})();

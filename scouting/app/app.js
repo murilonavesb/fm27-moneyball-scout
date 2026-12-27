@@ -1896,7 +1896,9 @@ async function pollBuildUntilDone(initialStatus, onProgress = null) {
 }
 
 async function refreshFromSave(savePath = null, options = {}) {
-  const background = Boolean(options?.background);
+  // `seguir`: a leitura ja esta rodando no servidor (pedida em outra pagina); aqui so acompanha.
+  const seguir = options?.seguir || null;
+  const background = Boolean(options?.background || seguir);
   const prevPoolSummary = els.poolSummary.textContent;
   let latestStatus = null;
   els.btnRefreshSave.disabled = true;
@@ -1904,7 +1906,7 @@ async function refreshFromSave(savePath = null, options = {}) {
   if (els.saveSelect) els.saveSelect.disabled = true;
   if (els.seasonSelect) els.seasonSelect.disabled = true;
   els.btnRefreshSave.classList.add("is-loading");
-  const startedAt = Date.now();
+  const startedAt = (seguir && window.Leitura.ler()) || Date.now();
   const updateRefreshLabel = () => {
     const secs = Math.floor((Date.now() - startedAt) / 1000);
     const labels = formatBuildProgressLabel(latestStatus, secs, background);
@@ -1932,17 +1934,21 @@ async function refreshFromSave(savePath = null, options = {}) {
     clearAppError();
   };
   try {
-    const res = await fetch("/api/refresh", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ save_path: savePath }),
-    });
-    let data = await res.json();
+    const res = seguir
+      ? { ok: true, status: 200 }
+      : await fetch("/api/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ save_path: savePath }),
+        });
+    let data = seguir || (await res.json());
+    if (res.status === 202) window.Leitura.marcar();
     latestStatus = data;
     updateRefreshLabel();
     if (!res.ok || data.error) {
       throw new Error(data.error || `HTTP ${res.status}`);
     }
+    if (seguir && !data.building && data.last_error) throw new Error(data.last_error);
     if (data.reason === "already_building") {
       showToast("A save build is already in progress — waiting for it to finish");
       data = await pollBuildUntilDone(data, (st) => {
@@ -1966,7 +1972,9 @@ async function refreshFromSave(savePath = null, options = {}) {
       });
       latestStatus = data;
     }
-    if (background && activeDataset()) {
+    window.Leitura.limpar();
+    // Quem so trocou de pagina recebe os dados novos na hora, a menos que esteja com uma janela aberta.
+    if (background && activeDataset() && (!seguir || document.querySelector("dialog[open]"))) {
       renderServerControls(data);
       showToast("Refreshed save data ready", {
         duration: 15000,
@@ -1983,6 +1991,7 @@ async function refreshFromSave(savePath = null, options = {}) {
     showToast("Save refreshed");
     return true;
   } catch (err) {
+    window.Leitura.limpar();
     if (!background) {
       els.poolSummary.textContent =
         activeDataset() && lastSuccessfulPoolSummary ? lastSuccessfulPoolSummary : prevPoolSummary;
@@ -2015,6 +2024,10 @@ function wireStaleSaveCheck() {
       const res = await fetch("/api/status");
       if (!res.ok) return;
       const status = await res.json();
+      if (status.building && !isBootstrapping && !els.btnRefreshSave.disabled) {
+        refreshFromSave(null, { seguir: status });
+        return;
+      }
       syncGraphicsStatus(status);
       syncSaveSelectOptions(status.saves || [], Boolean(status.newest_save_stale));
       updateStaleSaveIndicator(status.newest_save_stale);
@@ -2173,7 +2186,23 @@ async function init() {
   }
 }
 
-init().catch((err) => {
+// Leitura pedida em outra pagina: esta continua mostrando o andamento e recebe os dados quando acabar.
+async function retomarLeitura() {
+  if (!hasServerSeasonsApi || els.btnRefreshSave.disabled) return;
+  const res = await fetch("/api/status");
+  if (!res.ok) return;
+  const st = await res.json();
+  if (st.building) {
+    refreshFromSave(null, { seguir: st });
+  } else if (window.Leitura.ler()) {
+    // Acabou enquanto a pagina abria.
+    const lido = Number(st.seasons?.find((x) => x.season === st.latest_season)?.save_mtime);
+    if (st.last_error || lido > Number(state.meta?.save_mtime) + 1) refreshFromSave(null, { seguir: st });
+    else window.Leitura.limpar();
+  }
+}
+
+init().then(retomarLeitura).catch((err) => {
   isBootstrapping = false;
   els.poolSummary.textContent = `Error loading scouting data: ${err.message}`;
   renderTableEmptyState("Could not load scouting data.", () => window.location.reload());

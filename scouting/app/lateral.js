@@ -22,31 +22,52 @@ window.Dados = (async () => {
   document.getElementById("escudo").src = `/api/img/club/${m.club_img_id || s.club_uid}?name=${encodeURIComponent(s.club_short_name)}`;
   // Se o save foi lido em outra aba, esta pagina se recarrega sozinha (uma vez por leitura).
   const emDia = (st) => { const n = Number(st.seasons?.find((x) => x.season === i.latest_season)?.save_mtime), k = "moneyball_recarga"; if (st.building || !(n > Number(m.save_mtime) + 1) || sessionStorage.getItem(k) === String(n)) return st; sessionStorage.setItem(k, n); location.reload(); return st; };
-  const situacao = () => get("/api/status").then(emDia).then((st) => window.Frescor?.mostrar(document.getElementById("frescor"), m, st)).catch(() => {});
-  situacao(); window.addEventListener("focus", situacao);
-  setInterval(() => { if (!document.hidden) situacao(); }, 30000);
-  // Le o save de novo e recarrega a pagina com os dados novos.
+  // A leitura roda no servidor. Esta pagina so acompanha, entao trocar de pagina nao a interrompe.
   const bt = document.getElementById("atualizar"), erro = document.getElementById("erro-save"), rotulo = bt.textContent;
-  bt.disabled = false;
-  bt.onclick = async () => {
-    bt.disabled = true; erro.hidden = true;
-    const ini = Date.now(), relogio = setInterval(() => { bt.textContent = L("Lendo o save", "Reading save") + ` (${Math.round((Date.now() - ini) / 1000)} s)`; }, 500);
+  let seguindo = false;
+  const falhou = (msg) => {
+    erro.textContent = /If the game was saving/.test(msg)
+      ? L("O FM está gravando o save agora. Espere terminar e clique de novo.", "FM is saving right now. Wait for it to finish and click again.")
+      : L("Não consegui atualizar: ", "Could not refresh: ") + msg;
+    erro.hidden = false;
+  };
+  const acompanhar = async (pedir) => {
+    if (seguindo) return;
+    seguindo = true; bt.disabled = true; erro.hidden = true;
+    const ini = window.Leitura.ler() || Date.now(), conta = () => { bt.textContent = L("Lendo o save", "Reading save") + ` (${Math.round((Date.now() - ini) / 1000)} s)`; };
+    conta(); const relogio = setInterval(conta, 500);
     try {
-      const resp = await fetch("/api/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ save_path: m.save_path }) });
-      let st = await resp.json();
-      if (!resp.ok || st.error) throw new Error(st.error || `HTTP ${resp.status}`);
+      let st = await pedir();
       while (st.building) {
         if (Date.now() - ini > 900000) throw new Error(L("a leitura demorou demais", "it took too long"));
         await new Promise((ok) => setTimeout(ok, 1000)); st = await get("/api/status");
       }
+      window.Leitura.limpar();
       if (st.last_error) throw new Error(st.last_error);
       location.reload();
     } catch (e) {
-      erro.textContent = /If the game was saving/.test(e.message)
-        ? L("O FM está gravando o save agora. Espere terminar e clique de novo.", "FM is saving right now. Wait for it to finish and click again.")
-        : L("Não consegui atualizar: ", "Could not refresh: ") + e.message;
-      erro.hidden = false; bt.disabled = false; bt.textContent = rotulo;
-    } finally { clearInterval(relogio); }
+      falhou(e.message); bt.disabled = false; bt.textContent = rotulo;
+    } finally { clearInterval(relogio); seguindo = false; }
+  };
+  const situacao = () => get("/api/status").then((st) => {
+    if (st.building) acompanhar(async () => st);
+    // A leitura pedida em outra pagina falhou antes de esta abrir: o aviso aparece aqui.
+    else if (!seguindo && window.Leitura.ler()) { window.Leitura.limpar(); if (st.last_error) falhou(st.last_error); }
+    return st;
+  }).then(emDia).then((st) => window.Frescor?.mostrar(document.getElementById("frescor"), m, st)).catch(() => {});
+  bt.disabled = false;
+  situacao(); window.addEventListener("focus", situacao);
+  setInterval(() => { if (!document.hidden) situacao(); }, 30000);
+  // Le o save de novo e recarrega a pagina com os dados novos.
+  bt.onclick = () => {
+    window.Leitura.limpar();
+    acompanhar(async () => {
+      const resp = await fetch("/api/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ save_path: m.save_path }) });
+      const st = await resp.json();
+      if (!resp.ok || st.error) throw new Error(st.error || `HTTP ${resp.status}`);
+      window.Leitura.marcar();
+      return st;
+    });
   };
   return { get, base, meta: m };
 })();
