@@ -14,7 +14,7 @@ authors = [{ name = "Murilo Naves" }, { name = "Matthew Kayode" }]
 keywords = ["football-manager", "fm27", "moneyball", "scouting", "football-analytics"]
 dependencies = [
     # The save layouts used here are checked against this fmsave series.
-    "fmsave>=0.23,<0.24",
+    "fmsave>=0.23,<0.25",
     "Pillow>=11.3",
     "backports.zstd>=1.0; python_version < '3.14'",
 ]
