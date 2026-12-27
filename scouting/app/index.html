@@ -429,6 +429,14 @@
             <option value="all" selected>Any Contract</option>
           </select>
         </label>
+        <label class="field" title="Compares the player's reputation, and his club's, with your squad. It is an estimate and never changes scores or suggestions">
+          <span>Chance of coming</span>
+          <select id="f-vinda">
+            <option value="" selected>Any chance</option>
+            <option value="3">Good only</option>
+            <option value="2">Good or fair</option>
+          </select>
+        </label>
         <div class="field">
           <label for="r-clause-max" id="lbl-clause">Max Release Clause</label>
           <input type="text" id="r-clause-max" placeholder="Max" autocomplete="off">
@@ -828,12 +836,12 @@
   <script src="vendor/echarts/echarts.min.js"></script>
   <script src="vendor/tabulator/tabulator.min.js"></script>
   <script src="pt-dados.js?v=9"></script>
-  <script src="pt.js?v=19"></script>
+  <script src="pt.js?v=20"></script>
   <script>Nivel.botao(document.getElementById("ver-nivel"))</script>
   <script>window.L = window.L || ((pt, en) => ((localStorage.getItem("moneyball_idioma") || (/^pt/i.test(navigator.language) ? "pt" : "en")) === "en" ? en : pt))</script>
   <script src="ordem.js?v=2"></script>
   <script src="frescor.js?v=2"></script>
   <script src="orcamento.js?v=3"></script>
-  <script type="module" src="app.js?v=56"></script>
+  <script type="module" src="app.js?v=57"></script>
 </body>
 </html>

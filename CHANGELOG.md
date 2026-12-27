@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- **Search:** an optional filter for the chance of a player coming, from his reputation and his club's against your squad. It is off by default and never changes scores or suggestions.
 - **Search:** filter by attributes, from 1 to 20 (for example, heading of at least 11 and finishing of at least 16). Refresh the save once to load them.
 - **My squad:** a switch between first team, youth team and everyone, opening on the first team.
 - **My squad:** who to promote and who to send down, with the reasons.

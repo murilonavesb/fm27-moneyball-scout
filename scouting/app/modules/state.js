@@ -149,6 +149,7 @@ export const els = {
   contract: document.getElementById("f-contract"),
   maxClause: document.getElementById("f-max-clause"),
   maxInjuries: document.getElementById("f-max-injuries"),
+  vinda: document.getElementById("f-vinda"),
   minRep: document.getElementById("f-min-rep"),
   minRepNote: document.getElementById("f-min-rep-note"),
   role: document.getElementById("f-role"),

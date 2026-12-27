@@ -113,6 +113,7 @@ export const DEFAULT_FILTERS = {
   contract: "all",
   maxClause: "",
   maxInjuries: "",
+  vinda: "",
   minRep: "0",
   dynamicPct: true,
   agePeerPct: false,

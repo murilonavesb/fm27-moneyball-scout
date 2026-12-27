@@ -33,6 +33,7 @@ const SHARED_SORTER_FIELDS = new Set([
   "contract_end",
   "release_clause",
   "injury_risk",
+  "vinda",
   "active_score",
   "proj_active_score",
 ]);
@@ -464,6 +465,21 @@ export function buildTabulatorColumns(dataset) {
       },
     },
     {
+      title: "Chance of coming",
+      field: "vinda",
+      width: 128,
+      hozAlign: "left",
+      headerHozAlign: "left",
+      sorter: "number",
+      sorterParams: { alignEmptyValues: "bottom" },
+      visible: isVisible("vinda", false),
+      formatter: (cell) => {
+        const v = cell.getValue();
+        if (!v) return "—";
+        return `<span class="pct-pill ${["", "pct-low", "pct-mid", "pct-good"][v]}" title="Estimate from reputation: his, his club's and your squad's">${["", "Low chance", "Fair chance", "Good chance"][v]}</span>`;
+      },
+    },
+    {
       title: "Injury Risk",
       field: "injury_risk",
       width: 100,
@@ -626,7 +642,7 @@ function porRodape(cols) {
         const n = Number(cell.getValue()) || 0;
         return linhas(`${n.toLocaleString()} ${n === 1 ? L("jogador", "player") : L("jogadores", "players")}`, L("sem contar o seu time", "excluding your team"), "");
       };
-    } else if (c.sorter === "number") {
+    } else if (c.sorter === "number" && c.field !== "vinda") {
       const campo = c.field;
       const f = (v, media) => {
         if (DINHEIRO[campo]) return formatMoney(v, DINHEIRO[campo]);

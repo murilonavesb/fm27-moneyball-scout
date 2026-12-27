@@ -3516,7 +3516,7 @@ def _replacements(mine: Mapping[str, Any], group: str, pool: Iterable[Mapping[st
     young_floors, promises = loosen([x for x in young if str(x[2]["uid"]) not in chosen], 8, lambda x: True)
     best = max((match for _, match, _ in inside[:3]), default=0)
     show = ("uid", "name", "age", "club", "league", "minutes", "avg_rating", "goals", "assists", "wage", "value", "contract_end", "nivel",
-            "potencial", "proj_league_score", "tracking_reliable", "last_season")
+            "potencial", "proj_league_score", "tracking_reliable", "last_season", "vinda")
     year, month = int(today[:4]), int(today[5:7]) + 8
     until = f"{year + (month - 1) // 12}-{(month - 1) % 12 + 1:02d}-31"
 
@@ -3985,6 +3985,8 @@ def _build_player_records(
 
     stats_year, stats_season = snapshot.get("stats_year") or {}, snapshot.get("stats_season") or {}
     stats_comp = snapshot.get("stats_comp") or {}
+    rep_limits = _own_reputation_limits(players_by_uid.values(), managed_uid)
+    my_club_rep = float(snapshot.get("managed_rep") or 0)
     for uid in dict.fromkeys((*stats_agg, *players_by_uid)):
         pl = players_by_uid.get(uid)
         if pl is None:
@@ -4276,6 +4278,8 @@ def _build_player_records(
             "injury_risk": injury_risk,
             # Entram como numero e viram estrelas em _to_stars antes de gravar.
             **_ability(pl),
+            "vinda": None if own_player else _chance(
+                getattr(getattr(pl, "reputation", None), "current", None), club_rep if pl.club_uid else 0, rep_limits, my_club_rep),
             "rating_std": mc.get("rating_std"),
             "big_game_rating": mc.get("big_game_rating"),
             "home_rating": mc.get("home_rating"),
@@ -5608,6 +5612,27 @@ def _to_stars(groups: Iterable[list[dict[str, Any]]], league: str, managed_uid: 
     for r in unique:
         r["nivel"], r["potencial"] = stars(r.get("nivel")), stars(r.get("potencial"))
     return stars
+
+
+def _own_reputation_limits(players: Iterable[Any], managed_uid: str) -> tuple[float, float] | None:
+    """(boa, media): ate onde vai a reputacao de quem ja joga no meu time principal."""
+    mine = sorted(rep for pl in players
+                  if str(pl.club_uid) == str(managed_uid) and not getattr(pl, "team_slot", 0) and not getattr(pl, "on_loan", False)
+                  and (rep := getattr(getattr(pl, "reputation", None), "current", None)))
+    if len(mine) < 11:
+        return None
+    return mine[int((len(mine) - 1) * 0.75)], mine[int((len(mine) - 1) * 0.9)]
+
+
+def _chance(rep: float | None, club_rep: float | None, limits: tuple[float, float] | None, my_rep: float) -> int | None:
+    """Chance de o jogador aceitar vir: 3 boa, 2 media, 1 baixa. So informa e filtra; nao entra em nota nenhuma."""
+    if not rep or not limits:
+        return None
+    level = 3 if rep <= limits[0] else 2 if rep <= limits[1] else 1
+    # Quem ja esta em clube bem maior que o meu costuma nao querer descer.
+    if my_rep and club_rep and club_rep > my_rep * 1.3:
+        level -= 1
+    return max(1, level)
 
 
 def write_archive(save_path, save_stat, snapshot, season_dir, app_dir):

@@ -89,6 +89,7 @@ export function readScalarFilters() {
     contractFilter: els.contract.value || "all",
     maxClause: els.maxClause?.value ? Number(els.maxClause.value) : null,
     maxInjuries: els.maxInjuries?.value !== "" && els.maxInjuries?.value !== undefined ? Number(els.maxInjuries.value) : null,
+    vinda: Number(els.vinda?.value) || 0,
     search: normalizeSearchText(els.search.value),
     dynamicPct: els.dynamicPct.checked,
     agePeerPct: Boolean(els.agePeerPct?.checked),
@@ -161,6 +162,8 @@ export function matchesPlayer(p, scalar, omitFacet = null) {
       return false;
     }
   }
+  // Temporada lida antes deste filtro nao tem o campo: nao esconde ninguem.
+  if (!p.is_hull && scalar.vinda && p.vinda !== undefined && !(p.vinda >= scalar.vinda)) return false;
   if (!matchesSearch(p, scalar.search) || !matchesLocation(p, omitFacet)) return false;
 
   if (omitFacet !== "positions" && state.filters.positions.size > 0) {
@@ -800,7 +803,7 @@ export async function applyViewSnapshot(snap, selectPositionFn, refreshFn) {
 const COLUNA_DO_FILTRO = {
   leagues: ["league", "club"], clubs: ["club"], positions: ["positions"], nations: ["nation"], feet: ["foot"], traits: ["traits"],
   minMins: ["minutes"], minAge: ["age"], maxAge: ["age"], minVal: ["value"], maxVal: ["value"], minWage: ["wage"], maxWage: ["wage"],
-  contract: ["contract_end"], maxClause: ["release_clause"],
+  vinda: ["vinda"], contract: ["contract_end"], maxClause: ["release_clause"],
 };
 function colunasFiltradas(chips) {
   const mapa = new Map();
@@ -907,6 +910,9 @@ export function renderActiveFilterChips(dataset, onRefresh) {
   }
   if (els.maxInjuries?.value !== "" && els.maxInjuries?.value !== undefined) {
     chips.push({ type: "scalar", id: "maxInjuries", label: `Injuries (12m): ≤ ${els.maxInjuries.value}` });
+  }
+  if (els.vinda?.value) {
+    chips.push({ type: "scalar", id: "vinda", label: els.vinda.value === "3" ? "Good chance of coming" : "Fair or good chance of coming" });
   }
   const hasRep = datasetHasClubReputation(dataset);
   if (hasRep && els.minRep.value && els.minRep.value !== DEFAULT_FILTERS.minRep) {

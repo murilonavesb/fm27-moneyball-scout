@@ -955,6 +955,7 @@ function wireEvents() {
     els.contract,
     els.maxClause,
     els.maxInjuries,
+    els.vinda,
     els.minRep,
     els.benchmark,
     els.dynamicPct,

@@ -153,5 +153,18 @@ class ViradaDeTemporada(unittest.TestCase):
         self.assertLess(subiu["proj_league_score"], 65.0)
 
 
+class ChanceDeVir(unittest.TestCase):
+    def test_compara_com_o_meu_elenco(self):
+        def j(rep, clube=1, slot=0):
+            return SimpleNamespace(club_uid=clube, team_slot=slot, on_loan=False, reputation=SimpleNamespace(current=rep))
+        elenco = [j(4000 + 100 * n) for n in range(11)]
+        lim = bm._own_reputation_limits([*elenco, j(9000, clube=2), j(1000, slot=1)], "1")
+        self.assertEqual(lim, (4700, 4900))
+        self.assertIsNone(bm._own_reputation_limits(elenco[:5], "1"))
+        self.assertEqual([bm._chance(r, 0, lim, 3500) for r in (4700, 4900, 5000)], [3, 2, 1])
+        self.assertEqual([bm._chance(r, 5000, lim, 3500) for r in (4700, 4900, 5000)], [2, 1, 1])  # clube bem maior
+        self.assertIsNone(bm._chance(None, 0, lim, 3500))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -51,7 +51,7 @@ export async function compararComElenco(player, dataset, season, loadPositionFn,
       ...(nivel ? [["nivel", L("Nível hoje", "Level now"), 1, estrela], ["potencial", L("Potencial", "Potential"), 1, estrela]] : []),
       ["score_overall", L("Nota da função", "Role score"), 1, n1], ["proj_league_score", L("Projeção na sua liga", "Projected in your league"), 1, n1],
       ["avg_rating", L("Nota média nos jogos", "Average match rating"), 1, (v) => formatStat("avg_rating", v)], ["minutes", L("Minutos", "Minutes"), 0, inteiro],
-      ["age", L("Idade", "Age"), 0, String], ["wage", L("Salário", "Wage"), -1, (v) => formatMoney(v, "wage")], ["contract_end", L("Fim do contrato", "Contract ends"), 0, data],
+      ["vinda", L("Chance de vir", "Chance of coming"), 0, (v) => ["", L("baixa", "low"), L("média", "fair"), L("boa", "good")][v]], ["age", L("Idade", "Age"), 0, String], ["wage", L("Salário", "Wage"), -1, (v) => formatMoney(v, "wage")], ["contract_end", L("Fim do contrato", "Contract ends"), 0, data],
     ]],
     [L("Estatísticas da posição", "Position stats"), (ds.metrics || []).map((m) => [m.key, T(m.label), m.higher_is_better === false ? -1 : 1, (v) => formatStat(m.key, v)])],
   ];
@@ -63,7 +63,7 @@ export async function compararComElenco(player, dataset, season, loadPositionFn,
   const desenhar = () => {
     const meu = meus.find((p) => String(p.uid) === sel.value), nomeMeu = playerName(meu);
     const valor = (p, k, f) => {
-      const semJogo = !(p.minutes > 0) && !["nivel", "potencial", "minutes", "age", "wage", "contract_end"].includes(k);
+      const semJogo = !(p.minutes > 0) && !["nivel", "potencial", "vinda", "minutes", "age", "wage", "contract_end"].includes(k);
       const r = notasDe && !semJogo ? notasDe(p) : null;
       const bruto = r && k === "score_overall" ? r.nota : r && k === "proj_league_score" ? r.proj : p[k];
       const v = semJogo || (k === "wage" && !num(p[k])) ? null : k === "contract_end" ? p[k] || null : num(bruto);

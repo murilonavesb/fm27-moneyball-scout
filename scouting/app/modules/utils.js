@@ -308,6 +308,7 @@ const CSV_FIELD_LABELS = {
   release_clause: "Release Clause",
   clause_active_trigger: "Clause Trigger",
   injury_risk: "Injury Risk",
+  vinda: "Chance of coming",
   traits: "Traits",
   hg_nations: "Home-Grown",
   second_nations: "Second Nations",

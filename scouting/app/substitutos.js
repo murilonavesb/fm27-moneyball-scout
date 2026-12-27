@@ -26,6 +26,7 @@ window.Substitutos = (() => {
     linha(L("Idade", "Age"), tx(p.idade), lista.map((x) => tx(x.age)));
     linha(L("Salário ", "Wage ") + M.sufixo(), tx(M.fmt(p.salario, "wage")), lista.map((x) => tx(M.fmt(x.wage, "wage"))));
     linha(L("Contrato até", "Contract to"), tx(data(p.fim)), lista.map((x) => tx(data(x.contract_end))));
+    if (lista.some((x) => x.vinda)) linha(L("Chance de vir", "Chance of coming"), tx(""), lista.map((x) => tx([null, L("baixa", "low"), L("média", "fair"), L("boa", "good")][x.vinda || 0])));
     linha(L("Atenção", "Watch out"), tx(""), lista.map((x) => tx([obs.has(String(x.uid)) ? L("nos seus observados", "on your shortlist") : "", x.maior ? L("clube maior que o seu", "bigger club than yours") : "", x.emprestado ? L("emprestado hoje", "on loan now") : "", x.fora ? L("estrangeiro", "foreign") : "", x.tracking_reliable ? "" : L("estatística pouco confiável", "unreliable stats"), x.last_season ? L("números da temporada passada", "numbers from last season") : "", x.minutes < 800 ? L("poucos minutos", "few minutes") : ""].filter(Boolean).join(", ") || "—")));
     return w;
   }
