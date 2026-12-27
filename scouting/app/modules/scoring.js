@@ -741,13 +741,19 @@ export function computeProjectedLeagueScore(
     const clubRep = finiteNum(player?.club_rep);
     originRep = lgRep != null && lgRep > 0 ? lgRep : clubRep != null && clubRep > 0 ? clubRep : null;
   }
+  // Numeros da temporada passada feitos em outra liga: a origem e aquela liga, nao a de hoje.
+  const statsRep = finiteNum(player?.stats_league_rep);
+  const elsewhere = statsRep != null && statsRep > 0;
+  const originLeague = elsewhere ? player.stats_league : player?.league;
+  if (elsewhere) originRep = statsRep;
   if (originRep == null || !Number.isFinite(originRep) || originRep <= 0) return empty;
 
-  const isLoaded =
-    player?.league_tier !== undefined
+  const isLoaded = elsewhere
+    ? Boolean(poolStats?.byLeague?.has(originLeague))
+    : player?.league_tier !== undefined
       ? player.league_tier === "loaded"
       : (finiteNum(player?.league_avg_rep) ?? 0) > 0;
-  const isSameLeague = Boolean(isLoaded && target.league && player?.league === target.league);
+  const isSameLeague = Boolean(isLoaded && target.league && originLeague === target.league);
   const s1 = finiteNum(baseScore);
   const gx1 = finiteNum(player?.npxg_xa_p90);
   const rat1 = finiteNum(player?.avg_rating);
@@ -806,10 +812,10 @@ export function computeProjectedLeagueScore(
     const sm = target.scoreModel;
     const wm = mins / (mins + (finiteNum(sm.mins_prior) || 450));
     const originStats =
-      player?.league_tier === "other"
+      (elsewhere ? !isLoaded : player?.league_tier === "other")
         ? stats.otherStats || stats.poolDefault
         : isLoaded
-          ? stats.byLeague?.get(player?.league) ?? stats.poolDefault
+          ? stats.byLeague?.get(originLeague) ?? stats.poolDefault
           : stats.poolDefault;
     const targetStats = stats.byLeague?.get(target.league) ?? stats.poolDefault;
     const z1 = (s1 - originStats.mu) / Math.max(originStats.sd, 1.0);
@@ -827,7 +833,7 @@ export function computeProjectedLeagueScore(
   if (rat1 != null) {
     const rm = target.ratingModel;
     const posMu = finiteNum(rm.pos_means?.[pos]) ?? 6.801;
-    const mu1 = (isLoaded ? finiteNum(rm.lg_pos_means?.[pos]?.[player?.league]) : null) ?? posMu;
+    const mu1 = (isLoaded ? finiteNum(rm.lg_pos_means?.[pos]?.[originLeague]) : null) ?? posMu;
     const mu2 = finiteNum(rm.lg_pos_means?.[pos]?.[target.league]) ?? posMu;
     const wm = mins / (mins + (finiteNum(rm.mins_prior) || 450));
     const b0 = finiteNum(rm.b0) ?? 0.0;
@@ -851,7 +857,7 @@ export function computeProjectedLeagueScore(
       const gm = target.gxModel;
       const eps = finiteNum(gm.eps) || 0.03;
       const posMu = finiteNum(gm.pos_means?.[pos]) ?? 0.218;
-      const mu1 = (isLoaded ? finiteNum(gm.lg_pos_means?.[pos]?.[player?.league]) : null) ?? posMu;
+      const mu1 = (isLoaded ? finiteNum(gm.lg_pos_means?.[pos]?.[originLeague]) : null) ?? posMu;
       const mu2 = finiteNum(gm.lg_pos_means?.[pos]?.[target.league]) ?? posMu;
       const wm = mins / (mins + (finiteNum(gm.mins_prior) || 450));
       const b0 = finiteNum(gm.b0) ?? 0.0;

@@ -80,7 +80,17 @@ export async function compararComElenco(player, dataset, season, loadPositionFn,
       : est.length ? L(`${nome} é melhor em ${ganha} de ${est.length} estatísticas da posição, e ${nomeMeu} em ${perde}.`, `${nome} is better in ${ganha} of ${est.length} position stats, and ${nomeMeu} in ${perde}.`)
         : L("Não há estatísticas dos dois para comparar.", "There are no stats for both players to compare.");
     const falta = jogou && est.length < linhas[1][1].length ? L("Um traço quer dizer que a liga do jogador não registra aquela estatística no save.", "A dash means that player's league does not record that stat in the save.") : "";
-    corpo.innerHTML = `<p class="cp-v">${escapeHtml(veredito)}</p><div class="cp-g">${linhas.filter(([, l]) => l.length).map(([t, l]) => `<table class="cp-t"><caption>${t}</caption><thead><tr><th scope="col"></th><th scope="col">${escapeHtml(nome)}</th><th scope="col">${escapeHtml(nomeMeu)}</th></tr></thead><tbody>${l.map((x) => x.html).join("")}</tbody></table>`).join("")}</div>
+    // Muita estatistica boa com nivel baixo engana: diz de onde vem o numero e quem e mesmo mais forte.
+    const avisos = [[ele, nome], [meu, nomeMeu]].filter(([p]) => p.minutes > 0 && p.stats_league && p.stats_league !== meu.league).map(([p, n]) =>
+      L(`Os números de ${n} são de outra liga: ${p.stats_league}, temporada ${p.last_season}. A projeção já desconta isso; as estatísticas abaixo, não.`,
+        `${n}'s numbers are from another league: ${p.stats_league}, season ${p.last_season}. The projection already allows for that; the stats below do not.`));
+    const na = num(ele.nivel), nb = num(meu.nivel);
+    if (nivel && na != null && nb != null && Math.abs(na - nb) >= 0.7) {
+      const [forte, fraco, x, y] = na > nb ? [nome, nomeMeu, na, nb] : [nomeMeu, nome, nb, na];
+      avisos.push(L(`No nível de hoje, ${forte} está acima: ${estrela(x)} contra ${estrela(y)} de ${fraco}. Se as estatísticas disserem o contrário, dê mais peso ao nível.`,
+        `On level today, ${forte} is ahead: ${estrela(x)} against ${estrela(y)} for ${fraco}. If the stats say otherwise, give level more weight.`));
+    }
+    corpo.innerHTML = `<p class="cp-v">${escapeHtml(veredito)}</p>${avisos.map((x) => `<p class="cp-a">${escapeHtml(x)}</p>`).join("")}<div class="cp-g">${linhas.filter(([, l]) => l.length).map(([t, l]) => `<table class="cp-t"><caption>${t}</caption><thead><tr><th scope="col"></th><th scope="col">${escapeHtml(nome)}</th><th scope="col">${escapeHtml(nomeMeu)}</th></tr></thead><tbody>${l.map((x) => x.html).join("")}</tbody></table>`).join("")}</div>
       <p class="subtitle">${[jogou ? L("O número pequeno é a comparação com a posição: 91 supera cerca de 91% dos jogadores.", "The small number compares with the position: 91 beats about 91% of players.") : "", falta, jogou && NOTA_FRACA.includes(pos) ? L("Nesta posição, a nota da função acompanha pouco o nível real: olhe o conjunto.", "In this position, the role score follows real level only loosely: look at the whole picture.") : ""].filter(Boolean).join(" ")}</p>`;
   };
   sel.value = String(padrao.uid);

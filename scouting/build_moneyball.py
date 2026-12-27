@@ -1654,8 +1654,11 @@ def _last_season_stats(
     clubs_by_uid: Mapping[int, Any],
     season_start_year: int,
     calendar_nations: Iterable[int] = (),
+    where: dict[int, tuple[int, int]] | None = None,
 ) -> dict[int, tuple[int, str, dict[str, float | None]]]:
-    """Para quem esta em comeco de temporada: {jogador: (ano, nome da temporada, estatisticas dela)}."""
+    """Para quem esta em comeco de temporada: {jogador: (ano, nome da temporada, estatisticas dela)}.
+
+    where, se vier, recebe a competicao em que cada um jogou mais: {jogador: (competicao, ano)}."""
     calendar_nations = set(calendar_nations)
     club_max: dict[int, float] = {}
     for uid, raw in stats_agg.items():
@@ -1672,6 +1675,7 @@ def _last_season_stats(
     years = (season_start_year, season_start_year - 1)
     buckets: dict[tuple[int, int], dict[str, float | None]] = {}
     names: dict[tuple[int, int], Counter[str]] = defaultdict(Counter)
+    comps: dict[tuple[int, int], Counter[int]] = defaultdict(Counter)
     for hist in season_history:
         if hist.player_uid not in wanted or getattr(hist, "season_year", None) not in years:
             continue
@@ -1683,13 +1687,35 @@ def _last_season_stats(
         key = (hist.player_uid, int(hist.season_year))
         _accumulate_stat_row(buckets.setdefault(key, {"_rating_sum": 0.0, "_rating_apps": 0.0}), hist)
         names[key][_season_name(key[1], club, calendar_nations)] += float(hist.minutes)
+        if (ref := getattr(hist, "competition_reference", None)) is not None:
+            comps[key][int(ref)] += float(hist.minutes)
     out: dict[int, tuple[int, str, dict[str, float | None]]] = {}
     for year in years:  # a mais recente primeiro
         for uid in wanted:
             bucket = buckets.get((uid, year))
             if uid not in out and bucket and float(bucket.get("minutes") or 0) >= _FRESH_MINUTES:
                 out[uid] = (year, names[(uid, year)].most_common(1)[0][0], bucket)
+                if where is not None and comps[(uid, year)]:
+                    where[uid] = (comps[(uid, year)].most_common(1)[0][0], year)
     return out
+
+
+def _stats_league(
+    where: tuple[int, int] | None,
+    league: str | None,
+    inferred: str | None,
+    comp_id_to_league: Mapping[int, str],
+    comps_by_id: Mapping[int, Any],
+    hist_comp_rep: Mapping[tuple[int, int], float],
+) -> tuple[str | None, float | None]:
+    """Liga em que os numeros da temporada passada foram feitos, so quando nao e a liga atual dele."""
+    if where is None:
+        return None, None
+    name = (getattr(comps_by_id.get(where[0]), "name", None) or "").strip()
+    rep = hist_comp_rep.get(where)
+    if not name or not rep or name in (league, inferred) or comp_id_to_league.get(where[0]) == league:
+        return None, None
+    return name, float(rep)
 
 
 def _aggregate_league_stats(
@@ -3436,11 +3462,15 @@ def _replacements(mine: Mapping[str, Any], group: str, pool: Iterable[Mapping[st
     place = {k: ruler.place(mine, k) for k in core + extra}
     keys = core + tuple(sorted(extra, key=lambda k: -(place[k] if place[k] is not None else -1))[:2])
     # Quem rende pouco (ou nao jogou) e trocado por alguem pelo menos no meio da posicao.
-    target = {k: max(50.0, place[k] or 0) for k in keys}
+    # Se ele fez os numeros em liga mais fraca, a regua desce junto, como para quem vem de fora.
+    own = _league_weight(mine.get("stats_league_rep"), league_rep)
+    target = {k: max(50.0, (place[k] or 0) + own) for k in keys}
     weight = sum(target.values())
     limit = (mine.get("wage") or 0) + max(0.0, spare) * 0.5
     # Promessa: pode render menos hoje, mas precisa ter futuro para passar do jogador que sai.
     future = max(4.0, math.floor((mine.get("nivel") or 0) * 2) / 2)
+    # Titular bom aceita alguem um pouco abaixo; quem ja esta abaixo da liga nao se troca por pior.
+    least = 0 if mine.get("nivel") is None else mine["nivel"] - (1 if mine["nivel"] >= 3 else 0)
     reachable, young = [], []
     for r in pool:
         left = _contract_months(r.get("contract_end"), today)
@@ -3449,11 +3479,11 @@ def _replacements(mine: Mapping[str, Any], group: str, pool: Iterable[Mapping[st
                 or (r.get("age") or 99) > 31 or (r.get("avg_rating") or 0) < 6.5 or not r.get("wage") or r["wage"] > limit * 3
                 or not r.get("club_rep") or r["club_rep"] > (club_max or club_rep * 1.15)):
             continue
-        ready = r["avg_rating"] >= 6.6 and (mine.get("nivel") is None or (r.get("nivel") or 0) >= mine["nivel"] - 1)
+        ready = r["avg_rating"] >= 6.6 and (r.get("nivel") or 0) >= least
         promise = r["age"] <= 21 and (r.get("potencial") or 0) >= future and r["wage"] <= limit
         if not ready and not promise:
             continue
-        league = _league_weight(r.get("league_rep_proxy"), league_rep)
+        league = _league_weight(r.get("stats_league_rep") or r.get("league_rep_proxy"), league_rep)
         got = {k: None if (p := ruler.place(r, k)) is None else min(100.0, max(0.0, p + league)) for k in keys}
         match = max(0.0, 100 * sum(min(target[k], got[k] or 0) for k in keys) / weight - (0 if r.get("tracking_reliable") else 6))
         # So desempata quem combina igual: o quanto rende nessas estatisticas e o nivel.
@@ -3491,7 +3521,8 @@ def _replacements(mine: Mapping[str, Any], group: str, pool: Iterable[Mapping[st
     until = f"{year + (month - 1) // 12}-{(month - 1) % 12 + 1:02d}-31"
 
     def strength(r: Mapping[str, Any]) -> int:
-        gap = (r.get("league_rep_proxy") or 0) / league_rep - 1 if league_rep and r.get("league_rep_proxy") else 0
+        theirs = r.get("stats_league_rep") or r.get("league_rep_proxy")
+        gap = theirs / league_rep - 1 if league_rep and theirs else 0
         return 1 if gap > 0.1 else -1 if gap < -0.1 else 0
 
     def card(match: int, r: Mapping[str, Any]) -> dict[str, Any]:
@@ -3751,7 +3782,8 @@ def _load_save_snapshot(
             season_start_year,
             recovered_pressures,
         )
-        last_season = _last_season_stats(stats_agg, season_history, players_by_uid, clubs_by_uid, season_start_year, calendar_nations)
+        stats_comp: dict[int, tuple[int, int]] = {}
+        last_season = _last_season_stats(stats_agg, season_history, players_by_uid, clubs_by_uid, season_start_year, calendar_nations, stats_comp)
         stats_year = {uid: year for uid, (year, _, _) in last_season.items()}
         stats_season = {uid: name for uid, (_, name, _) in last_season.items()}
         stats_agg.update({uid: raw for uid, (_, _, raw) in last_season.items()})
@@ -3855,6 +3887,7 @@ def _load_save_snapshot(
         "stats_agg": stats_agg,
         "stats_year": stats_year,
         "stats_season": stats_season,
+        "stats_comp": stats_comp,
         "cont_stats": cont_stats,
         "intl_stats": intl_stats,
         "career_history": career_history,
@@ -3951,6 +3984,7 @@ def _build_player_records(
     other_proxy_cache: dict[tuple[int | None, int], tuple[float | None, str, str | None]] = {}
 
     stats_year, stats_season = snapshot.get("stats_year") or {}, snapshot.get("stats_season") or {}
+    stats_comp = snapshot.get("stats_comp") or {}
     for uid in dict.fromkeys((*stats_agg, *players_by_uid)):
         pl = players_by_uid.get(uid)
         if pl is None:
@@ -4270,6 +4304,8 @@ def _build_player_records(
             metrics_out = _compute_metrics(raw_stats) if has_metrics else _season_totals(raw_stats)
             base_record.update(metrics_out)
             base_record["last_season"] = stats_season.get(uid)
+            base_record["stats_league"], base_record["stats_league_rep"] = _stats_league(
+                stats_comp.get(uid), league, inferred_league, comp_id_to_league, comps_by_id, hist_comp_rep)
 
             if has_metrics:
                 mins_val = _raw_num(raw_stats, "minutes")
@@ -4845,8 +4881,14 @@ def _project_record_to_league(
 
     tier = r.get("league_tier")
     is_loaded = (tier == "loaded") or (tier is None and r.get("league_avg_rep") is not None)
+    # Numeros da temporada passada feitos em outra liga: a origem e aquela liga, nao a de hoje.
+    league = r.get("league")
+    if r.get("stats_league_rep"):
+        league, origin_rep = r.get("stats_league"), r["stats_league_rep"]
+        is_loaded = league in ((score_anchors or {}).get("by_league") or {})
+        tier = "loaded" if is_loaded else "other"
 
-    if is_loaded and target_league and r.get("league") == target_league:
+    if is_loaded and target_league and league == target_league:
         sc = r.get("score_overall")
         gx = r.get("npxg_xa_p90")
         rat = r.get("avg_rating")
@@ -4892,7 +4934,7 @@ def _project_record_to_league(
         mu_pool, sd_pool = anchors.get("pool", (50.0, 12.0))
         by_lg = anchors.get("by_league") or {}
         if is_loaded:
-            mu1, sd1 = by_lg.get(str(r.get("league") or ""), (mu_pool, sd_pool))
+            mu1, sd1 = by_lg.get(str(league or ""), (mu_pool, sd_pool))
         elif tier == "other":
             mu1, sd1 = anchors.get("other", (mu_pool, sd_pool))
         else:
@@ -4919,7 +4961,7 @@ def _project_record_to_league(
         rm_pos_means = rm.get("pos_means") or {}
         rm_lg_means = (rm.get("lg_pos_means") or {}).get(pos) or {}
         pos_mu_r = float(rm_pos_means.get(pos, DEFAULT_HIST_MU_RAT))
-        mu1_r = float(rm_lg_means.get(str(r.get("league") or ""), pos_mu_r)) if is_loaded else pos_mu_r
+        mu1_r = float(rm_lg_means.get(str(league or ""), pos_mu_r)) if is_loaded else pos_mu_r
         mu2_r = float(rm_lg_means.get(target_league, pos_mu_r))
         mins_prior_r = float(rm.get("mins_prior") or SHRINKAGE_PRIOR_MINUTES)
         wm_r = (mins / (mins + mins_prior_r)) if mins > 0 else 0.0
@@ -4946,7 +4988,7 @@ def _project_record_to_league(
         gm_pos_means = gm.get("pos_means") or {}
         gm_lg_means = (gm.get("lg_pos_means") or {}).get(pos) or {}
         pos_mu_g = float(gm_pos_means.get(pos, DEFAULT_HIST_MU_GX))
-        mu1_g = float(gm_lg_means.get(str(r.get("league") or ""), pos_mu_g)) if is_loaded else pos_mu_g
+        mu1_g = float(gm_lg_means.get(str(league or ""), pos_mu_g)) if is_loaded else pos_mu_g
         mu2_g = float(gm_lg_means.get(target_league, pos_mu_g))
         mins_prior_g = float(gm.get("mins_prior") or SHRINKAGE_PRIOR_MINUTES)
         wm_g = (mins / (mins + mins_prior_g)) if mins > 0 else 0.0

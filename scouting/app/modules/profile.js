@@ -347,14 +347,15 @@ export function openPlayerDialog(player, dataset, season = state.season, loadPos
       const diffRep = proj.diffRep ?? 0;
       // Diz com nome qual liga e a mais forte e por que a nota muda.
       const PT = document.documentElement.lang !== "en", T = (pt, en) => (PT ? pt : en);
-      const curta = (n) => String(n).replace(/^Brasileirão /, ""), alvoCurto = curta(targetLg), dele = player.league || T("liga dele", "his league");
-      const vereditoTxt = proj.isSameLeague ? T(`Já joga na ${alvoCurto}`, `Already in ${alvoCurto}`)
+      const curta = (n) => String(n).replace(/^Brasileirão /, ""), alvoCurto = curta(targetLg), dele = player.stats_league || player.league || T("liga dele", "his league");
+      const vereditoTxt = proj.isSameLeague ? (player.stats_league ? T(`Números feitos na ${alvoCurto}`, `Numbers from ${alvoCurto}`) : T(`Já joga na ${alvoCurto}`, `Already in ${alvoCurto}`))
         : diffRep <= -250 ? T(`${alvoCurto} é mais fraca`, `${alvoCurto} is weaker`)
           : diffRep < 250 ? T("Ligas de nível parecido", "Leagues of similar level")
             : diffRep < 1200 ? T(`${alvoCurto} é um pouco mais forte`, `${alvoCurto} is slightly stronger`)
               : T(`${alvoCurto} é bem mais forte`, `${alvoCurto} is much stronger`);
       const caiu = (proj.projDelta ?? 0) < 0;
       const porqueTxt = proj.isSameLeague || proj.projDelta == null ? ""
+        : player.stats_league ? T(`Os números são de outra liga: ${player.stats_league}, temporada ${player.last_season}. A projeção estima quanto disso ele repete na ${alvoCurto}.`, `The numbers are from another league: ${player.stats_league}, season ${player.last_season}. The projection estimates how much of that he repeats in ${alvoCurto}.`)
         : diffRep <= -250 && caiu ? T(`Para ele, sair da ${dele} é descer de nível. A nota cai por cautela: longe da média, ela tende a voltar para perto dela quando o jogador muda de clube. Não quer dizer que a ${alvoCurto} seja mais difícil.`, `Leaving ${dele} is a step down for him. The score drops as a precaution: scores far from average tend to move back towards it after a transfer. It does not mean ${alvoCurto} is harder.`)
           : caiu ? T("A nota cai por cautela: longe da média, ela tende a voltar para perto dela quando o jogador muda de clube.", "The score drops as a precaution: scores far from average tend to move back towards it after a transfer.")
             : T("A nota sobe porque a estimativa puxa quem está abaixo da média para perto dela.", "The score rises because the estimate pulls below-average players back towards the average.");

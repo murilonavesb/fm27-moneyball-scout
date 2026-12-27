@@ -129,6 +129,29 @@ class ViradaDeTemporada(unittest.TestCase):
         self.assertEqual({u: (a, n, b["minutes"]) for u, (a, n, b) in r.items()},
                          {10: (2027, "2027", 2700.0), 11: (2026, "2026", 900.0), 30: (2027, "2027", 1200.0)})
 
+    def test_liga_em_que_os_numeros_foram_feitos(self):
+        J = {10: self.jogador(10, 1)}
+        onde = {}
+        H = [self.linha(10, 1, 2027, 1500, competition_reference=7), self.linha(10, 1, 2027, 100, competition_reference=8)]
+        bm._last_season_stats({}, H, J, self.CLUBES, 2027, {55}, onde)
+        self.assertEqual(onde, {10: (7, 2027)})
+        comps, rep = {7: SimpleNamespace(name="Série C")}, {(7, 2027): 3500.0}
+        self.assertEqual(bm._stats_league((7, 2027), "Série B", None, {}, comps, rep), ("Série C", 3500.0))
+        self.assertEqual(bm._stats_league((7, 2027), "Série C", None, {}, comps, rep), (None, None))
+        self.assertEqual(bm._stats_league((7, 2027), "Outra", None, {7: "Outra"}, comps, rep), (None, None))
+        self.assertEqual(bm._stats_league(None, "Série B", None, {}, comps, rep), (None, None))
+
+    def test_quem_subiu_de_divisao_nao_leva_a_nota_inteira(self):
+        modelo = {"target_rep": 5100.0, "target_league": "Série B", "target_club_rep": 3500}
+        reguas = {"pool": (45.0, 12.0), "by_league": {"Série B": (45.0, 12.0)}, "other": (45.0, 12.0)}
+        base = {"positions": "AMR", "league": "Série B", "league_tier": "loaded", "league_avg_rep": 5100.0, "club_rep": 3500,
+                "minutes": 1500, "score_overall": 70.0, "avg_rating": 6.8, "npxg_xa_p90": 0.3}
+        mesma, subiu = dict(base), {**base, "stats_league": "Série C", "stats_league_rep": 3700.0}
+        for r in (mesma, subiu):
+            bm._project_record_to_league(r, modelo, pos_group="W", score_anchors=reguas)
+        self.assertEqual(mesma["proj_league_score"], 70.0)
+        self.assertLess(subiu["proj_league_score"], 65.0)
+
 
 if __name__ == "__main__":
     unittest.main()
