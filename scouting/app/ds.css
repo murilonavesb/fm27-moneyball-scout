@@ -301,3 +301,4 @@ appearance:none;background-image:var(--seta)!important;background-repeat:no-repe
 .sb-jovens{margin-block:var(--s4)}
 .mov{display:grid;gap:var(--s2);padding:var(--s4);font-size:14px}.mov h3{font-size:16px;font-weight:650}.mov :is(h3,p){margin:0}.mov p,.mov details{color:var(--muted);line-height:1.5}
 .mov-lista{display:grid;gap:var(--s3);margin:0;padding:0;list-style:none}.mov details ul{margin:var(--s2) 0 0;padding-inline-start:20px}.mov summary{cursor:pointer;inline-size:fit-content}
+.tab-temp{padding:0 5px;border-radius:4px;background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn);font-weight:600}

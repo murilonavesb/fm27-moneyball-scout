@@ -82,6 +82,8 @@ No AI model and no black box: it is all arithmetic you can read in [`build_money
 
 **Every league shows as "Other".** The app could not find the game files with the league names. Set `FM27_INSTALL_DIR` to the folder that contains `fm.app` and refresh.
 
+**What happens when a new season starts?** The finished season stays in the season menu. Until a player reaches 450 minutes in the new one, you see last season's numbers, marked with its year.
+
 **It got slow.** Reading a save uses 2 to 3 GB of memory. Close heavy apps if your Mac is swapping.
 
 **Windows or Linux?** Not yet. It is only tested on Apple silicon. [Help is welcome](CONTRIBUTING.md).

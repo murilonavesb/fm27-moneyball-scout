@@ -8,9 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - **My squad:** a switch between first team, youth team and everyone, opening on the first team.
 - **My squad:** who to promote and who to send down, with the reasons.
+- Early in a new season, players with under 450 minutes keep last season's numbers, clearly marked, so search and replacements still work.
 
 ### Fixed
 
+- Seasons follow the calendar of your league. Where a season fits in one year, as in Brazil, it is saved as "2027" and no longer overwritten in January.
 - Youngsters with very low potential no longer show as able to grow a lot. They now show "Low ceiling".
 
 ## [1.0.0] - 2026-12-26

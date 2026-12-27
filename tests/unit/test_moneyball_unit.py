@@ -385,7 +385,9 @@ class BuildMoneyballUnitTests(unittest.TestCase):
         # Completed calendar-year Brazil 2029 rows were NOT merged
         self.assertEqual(agg[2002]["minutes"], 180.0)
         self.assertEqual(agg[2003]["minutes"], 540.0)
-        self.assertNotIn(2004, agg)
+        # Em comeco de temporada, sem jogos na nova, valem os numeros da que acabou, com o nome dela
+        self.assertEqual(agg[2004]["minutes"], 2500.0)
+        self.assertEqual(snap["stats_year"], {2004: 2029})
 
         # Free agent released mid-season from ongoing league retains 2029-30 stats
         self.assertEqual(agg[2005]["minutes"], 900.0)

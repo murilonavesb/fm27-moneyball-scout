@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">
 <script>try{const s=localStorage.getItem("fm27_moneyball_color_scheme");if(s==="light"||s==="dark")document.querySelector('meta[name="color-scheme"]').content=s}catch{}</script>
-<title data-en="My team">Meu time</title><link rel="stylesheet" href="styles.css?v=8"><link rel="stylesheet" href="ds.css?v=50"></head><body>
+<title data-en="My team">Meu time</title><link rel="stylesheet" href="styles.css?v=8"><link rel="stylesheet" href="ds.css?v=51"></head><body>
 <div class="app-shell"><aside class="sidebar" id="lateral"></aside><div class="app-main"><main class="container">
 <header class="page-head"><h2 id="titulo" data-en="My team">Meu time</h2>
   <div class="time-ctrl"><label class="field inline-field"><span data-en="Tactic">Tática</span><select id="tatica"></select></label>
@@ -33,7 +33,7 @@
 <button class="btn primary" id="m-ok" data-en="Save">Salvar</button></div><p class="subtitle" id="m-st" role="status"></p></section></div>
 </main></div></div>
 <script src="moeda.js?v=4"></script><script src="nivel.js?v=4"></script><script src="frescor.js?v=2"></script>
-<script src="lateral.js?v=9"></script><script src="encaixe.js?v=12"></script><script src="evolucao.js?v=7"></script><script src="treino.js?v=6"></script><script src="recomenda.js?v=10"></script><script src="substitutos.js?v=7"></script><script src="contratos.js?v=6"></script><script src="ordem.js?v=2"></script>
+<script src="lateral.js?v=9"></script><script src="encaixe.js?v=12"></script><script src="evolucao.js?v=7"></script><script src="treino.js?v=6"></script><script src="recomenda.js?v=11"></script><script src="substitutos.js?v=8"></script><script src="contratos.js?v=7"></script><script src="ordem.js?v=2"></script>
 <script>
 const $=i=>document.getElementById(i),M=window.Moeda;
 const GR={GK:"GK",DC:"CB",DL:"FB_WB",DR:"FB_WB",WBL:"FB_WB",WBR:"FB_WB",DM:"DM",MC:"CM",ML:"W",MR:"W",AML:"W",AMR:"W",AMC:"AM",STC:"ST"};
@@ -79,7 +79,7 @@ function tela(){const V=montar(),c=$("campo");c.replaceChildren(el("div","linha-
     if(/L$/.test(v.pos))cx=11;else if(/R$/.test(v.pos))cx=89;else if(g.length===1)cx=50;else{const s=[...g].sort((a,b)=>ord[a.g[fase].lado]-ord[b.g[fase].lado]);cx=50+(s.indexOf(x)-(g.length-1)/2)*(g.length>2?19.5:24)}
     const b=el("article","vaga"+(x.n>=4?" ruim":x.n>=2?" atencao":""));b.style.left=cx+"%";b.style.top=Y[v.pos]+"%";
     b.append(el("span","vaga-pos",nomeVaga(v)),el("strong","",x.p?x.p.nome:L("Vazia","Empty")));
-    b.append(el("span","vaga-num",x.p?.avg_rating!=null?`${n2(x.p.avg_rating)} · ${x.p.minutes} min`:L("sem jogos","no games")));
+    b.append(el("span","vaga-num",x.p?.avg_rating!=null?`${n2(x.p.avg_rating)} · ${x.p.minutes} min${x.p.last_season?L(" (temp. passada)"," (last season)"):""}`:L("sem jogos","no games")));
     b.append(el("span","vaga-res",x.r?L("Reserva: ","Backup: ")+x.r.nome+(x.r.base?L(" (base)"," (youth)"):""):vindo(v.pos)?L(`Reserva: ${vindo(v.pos).nome} (chega ${dm(vindo(v.pos).chega)})`,`Backup: ${vindo(v.pos).nome} (arrives ${dm(vindo(v.pos).chega)})`):L("Sem reserva","No backup")));b.title=x.w.join("; ")||L("Sem alerta","No warnings");
     if(temEncaixe()){if(x.p)b.append(selo(valor(x.p,x.g)));b.tabIndex=0;b.setAttribute("role","button");b.setAttribute("aria-pressed",x.g.n===sel);b.onclick=()=>{sel=x.g.n;op=null;tela();aba("vagas",true)};b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();b.onclick()}}}c.append(b)});
   if(temEncaixe()){analise(V);trocas();instrucoes(V);treino()}

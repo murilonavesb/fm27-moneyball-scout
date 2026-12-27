@@ -485,7 +485,7 @@ export function openPlayerDialog(player, dataset, season = state.season, loadPos
     }
   }
 
-  const seasonLabel = season || state.meta?.season;
+  const seasonLabel = player.last_season || season || state.meta?.season;
   els.dialogSeasonHeading.textContent = seasonLabel ? `League Season Stats · ${seasonLabel}` : "League Season Stats";
   const seasonStats = [
     ["apps", "Appearances"],

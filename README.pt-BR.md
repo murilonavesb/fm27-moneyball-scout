@@ -57,6 +57,8 @@ Não há IA nem caixa-preta: é conta, e está toda no [código](scouting/build_
 
 **Todas as ligas aparecem como "Other".** O painel não achou os arquivos do jogo. Defina `FM27_INSTALL_DIR` com a pasta que contém o `fm.app` e atualize.
 
+**O que acontece quando vira a temporada?** A que acabou continua no seletor de temporada. Até o jogador fazer 450 minutos na nova, aparecem os números da passada, marcados com o ano.
+
 **E se eu não quiser ver o potencial?** Desmarque **Mostrar nível e potencial**. As recomendações continuam usando esses dados.
 
 **Funciona no Windows?** Ainda não. Só foi testado em Mac com Apple silicon. [Ajuda é bem-vinda](CONTRIBUTING.md).

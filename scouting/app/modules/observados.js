@@ -79,6 +79,7 @@ export function avaliar(e) {
   if (vagas.length && !vagas.some((g) => posicoes.includes(g.com.pos))) cuidado.push(L(`Não joga de ${[...new Set(vagas.map((g) => nomePos(g.com.pos)))].join(" nem de ")}, como a sua tática pede.`, `Does not play ${[...new Set(vagas.map((g) => nomePos(g.com.pos)))].join(" or ")}, which your tactic uses.`));
   else if (vagas.length && !vagas.some((g) => posicoes.includes(g.com.pos) && posicoes.includes(g.sem.pos))) cuidado.push(L(`Não joga de ${[...new Set(vagas.map((g) => nomePos(g.sem.pos)))].join(" nem de ")}, que a vaga pede sem a bola.`, `Does not play ${[...new Set(vagas.map((g) => nomePos(g.sem.pos)))].join(" or ")}, needed out of possession.`));
   const poucos = (p.minutes || 0) < 900, ligaFraca = ["nat_top", "nat_lower", "none"].includes(p.league_rep_source);
+  if (p.last_season) cuidado.push(L(`Números da temporada ${p.last_season}: a nova ainda tem poucos jogos.`, `Numbers from season ${p.last_season}: the new one has few games so far.`));
   if (!p.minutes) cuidado.push(L("Não jogou nesta temporada.", "Has not played this season."));
   else if (poucos && !porNivel) cuidado.push(L(`Só ${p.minutes || 0} minutos na temporada: a nota ainda pode mudar bastante.`, `Only ${p.minutes || 0} minutes this season: the score may still move a lot.`));
   if (ligaFraca && !livre && !porNivel) cuidado.push(L("Liga sem detalhes no save: a nota é menos segura.", "League not detailed in the save: the score is less certain."));

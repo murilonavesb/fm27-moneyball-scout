@@ -17,12 +17,12 @@ window.Contratos = (() => {
 
   function valorDele(p, D, H, ctx) {
     const time = D.elenco.filter((q) => !q.base), mn = med(time.map((q) => q.nivel)), r = rend(p), cl = Recomenda.resumo(D, H, p.uid), pq = []; let n = 0;
-    const bota = (v, pt, en) => { n += v; pq.push([v, L(pt, en)]); };
+    const bota = (v, pt, en) => { n += v; pq.push([v, L(pt, en)]); }, tp = p.last_season ? L(" na temporada passada", " last season") : "";
     if (ctx.titular(p)) bota(1, "É titular na escalação do save.", "He starts in the saved line-up.");
     if ((p.minutes || 0) >= 450) {
-      if (r >= 6.95) bota(r >= 7.2 ? 2 : 1, `Joga bem: nota ${n2(p.avg_rating)} em ${p.minutes} minutos.`, `Plays well: rated ${n2(p.avg_rating)} over ${p.minutes} minutes.`);
-      else if (r < 6.75) bota(-1, `Rende pouco: nota ${n2(p.avg_rating)} em ${p.minutes} minutos.`, `Low output: rated ${n2(p.avg_rating)} over ${p.minutes} minutes.`);
-      else pq.push([0, L(`Rendimento normal: nota ${n2(p.avg_rating)} em ${p.minutes} minutos.`, `Average output: rated ${n2(p.avg_rating)} over ${p.minutes} minutes.`)]);
+      if (r >= 6.95) bota(r >= 7.2 ? 2 : 1, `Joga bem: nota ${n2(p.avg_rating)} em ${p.minutes} minutos${tp}.`, `Plays well: rated ${n2(p.avg_rating)} over ${p.minutes} minutes${tp}.`);
+      else if (r < 6.75) bota(-1, `Rende pouco: nota ${n2(p.avg_rating)} em ${p.minutes} minutos${tp}.`, `Low output: rated ${n2(p.avg_rating)} over ${p.minutes} minutes${tp}.`);
+      else pq.push([0, L(`Rendimento normal: nota ${n2(p.avg_rating)} em ${p.minutes} minutos${tp}.`, `Average output: rated ${n2(p.avg_rating)} over ${p.minutes} minutes${tp}.`)]);
     } else pq.push([0, L(`Só ${p.minutes || 0} minutos na liga: pouco para julgar o rendimento.`, `Only ${p.minutes || 0} league minutes: too few to judge.`)]);
     if (ver() && p.nivel != null && mn != null) {
       if (p.nivel >= mn + 0.5) bota(1, `Nível acima do time: ${Nivel.txt(p.nivel)} ★, contra ${Nivel.txt(mn)} ★ no meio do elenco.`, `Above the squad level: ${Nivel.txt(p.nivel)} ★ against a squad midpoint of ${Nivel.txt(mn)} ★.`);
@@ -107,7 +107,7 @@ window.Contratos = (() => {
       const { p, v, c } = x, r = b.insertRow(), ab = aberto === p.uid, c1 = r.insertCell(), bt = el("button", "nome-bt", p.nome); r.className = "clicavel"; bt.type = "button"; bt.dataset.uid = p.uid; bt.setAttribute("aria-expanded", ab);
       const abre = () => { aberto = ab ? null : p.uid; redesenha(p.uid); }; bt.onclick = (e) => { e.stopPropagation(); abre(); }; r.onclick = (e) => { if (!e.target.closest("select")) abre(); };
       c1.append(bt, el("small", "", `${L(`${p.idade} anos`, `age ${p.idade}`)}, ${ctx.NO[p.natural[0]].toLowerCase()}`)); r.insertCell().textContent = M.fmt(p.salario, "wage"); r.insertCell().textContent = data(p.fim);
-      const c4 = r.insertCell(); c4.textContent = p.avg_rating != null && p.minutes ? n2(p.avg_rating) : "—"; c4.append(el("small", "", `${p.minutes || 0} min`));
+      const c4 = r.insertCell(); c4.textContent = p.avg_rating != null && p.minutes ? n2(p.avg_rating) : "—"; c4.append(el("small", "", `${p.minutes || 0} min` + (p.last_season ? L(", temp. passada", ", last season") : "")));
       const s = el("select", "ct-resp"); s.setAttribute("aria-label", L("Resposta de ", "Answer from ") + p.nome);
       s.append(...Object.entries(RESP).map(([k, n]) => new Option(L(...n), k)).sort((a, z) => a.text.localeCompare(z.text, L("pt-BR", "en")))); s.value = x.r; s.onchange = () => { salvar(p, s.value); aberto = p.uid; redesenha(p.uid); }; r.insertCell().append(s);
       r.insertCell().append(el("strong", x.pl[0], x.pl[1]));

@@ -528,6 +528,7 @@ regras: (X, S) => [
  [/^(?:Est|Est\.) (\d+)% Poss$/, "$1% de posse (estimada)"], [/^([\d.]+) PPG$/, (m, n) => `${n.replace(".", ",")} pontos por jogo`], [/^Pos (\d+)\/(\d+)$/, "$1º de $2 na liga"],
  [/^(\w+) \((\d+) total, (\d+) major, (\d+) in 12m(?:, (\d+) match \/ (\d+) train)?\)$/, (m, r, t, g, d, j, tr) => `${X(r)} (${t} no total, ${g} grave ou moderada, ${d} em 12 meses${j != null ? `; ${j} em jogo, ${tr} em treino` : ""})`],
  [/^Role Fit Breakdown \((.+)\)$/, "Encaixe por função (0 a 100)"],
+ [/^Numbers from season (.+)$/, "Números da temporada $1: a nova ainda tem poucos jogos"],
  [/^League Season Stats · (.+)$/, "Estatísticas da liga · $1"],
  [/^\+?(-?\d+) rep step (up|down)$/, (m, n, d) => `${Math.abs(n)} pontos de reputação ${d === "up" ? "acima" : "abaixo"}`],
  [/^Estimated from club history \((.+)\)$/, (m, l) => `Estimada pelo histórico do clube (${X(l)})`],

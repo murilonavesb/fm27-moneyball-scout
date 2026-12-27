@@ -4,7 +4,9 @@ import sys
 import tempfile
 import time
 import unittest
+from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scouting"))
@@ -65,6 +67,37 @@ class SteamLibrary(unittest.TestCase):
                 game = other / "steamapps/common/Football Manager 27"
                 game.mkdir(parents=True)
                 self.assertEqual(bm._steam_fm27_dir(), game)
+
+
+class ViradaDeTemporada(unittest.TestCase):
+    CLUBES = {u: SimpleNamespace(uid=u, nation_id=n, gender=None, parent_club_uid=None) for u, n in ((1, 55), (2, 55), (3, 44), (4, 44))}
+
+    @staticmethod
+    def linha(uid, clube, ano, minutos, **k):
+        return SimpleNamespace(player_uid=uid, club_uid=clube, season_year=ano, kind="league", minutes=minutos, team_slot=0,
+                               rated_appearances=10, average_rating=7.0, **k)
+
+    @staticmethod
+    def jogador(uid, clube):
+        return SimpleNamespace(uid=uid, club_uid=clube, team_club_uid=None, team_slot=0)
+
+    def test_calendario_de_cada_pais(self):
+        jogo = lambda a, b, ano, dia: SimpleNamespace(date=dia, season_start_year=ano, competition_name="Liga", home_club_uid=a, away_club_uid=b)
+        jogos = [jogo(1, 2, 2027, date(2027, m, 1)) for m in range(4, 11)] + [jogo(3, 4, 2027, date(2027, m, 1)) for m in range(8, 13)] + [jogo(3, 4, 2027, date(2028, m, 1)) for m in range(1, 6)] + [jogo(1, 2, 2027, date(2026, 12, 20))]
+        self.assertEqual(bm._calendar_nations(jogos, self.CLUBES), {55})
+        self.assertEqual(bm.season_key_for_date(date(2027, 12, 26), True), "2027")
+        self.assertEqual(bm.season_key_for_date(date(2028, 1, 2), True), "2028")
+        self.assertEqual(bm.season_key_for_date(date(2028, 1, 2)), "2027-28")
+
+    def test_usa_a_temporada_passada_so_no_comeco(self):
+        J = {u: self.jogador(u, c) for u, c in ((10, 1), (11, 1), (20, 3), (21, 3), (30, None), (31, 2))}
+        agg = {10: {"minutes": 90.0}, 20: {"minutes": 1500.0}, 21: {"minutes": 200.0}}
+        H = [self.linha(10, 1, 2027, 2700), self.linha(10, 1, 2026, 3000), self.linha(11, 1, 2027, 300), self.linha(11, 1, 2026, 900),
+             self.linha(21, 3, 2026, 2000), self.linha(30, 2, 2027, 1200), self.linha(31, 2, 2025, 2000)]
+        r = bm._last_season_stats(agg, H, J, self.CLUBES, 2027, {55})
+        # 21 fica com os numeros atuais (o time ja jogou bastante); 31 so tem historico velho demais.
+        self.assertEqual({u: (a, n, b["minutes"]) for u, (a, n, b) in r.items()},
+                         {10: (2027, "2027", 2700.0), 11: (2026, "2026", 900.0), 30: (2027, "2027", 1200.0)})
 
 
 if __name__ == "__main__":

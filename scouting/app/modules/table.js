@@ -248,7 +248,7 @@ export function buildTabulatorColumns(dataset) {
             <img class="tab-crest" src="${clubImgUrl(p.club_img_id || p.club_uid, cName)}" alt="" width="20" height="20" decoding="async">
             <div class="tab-club-text">
               <span class="tab-club-name">${escapeHtml(cName)} ${loanTag}</span>
-              <span class="tab-club-league">${escapeHtml(p.league || "")}</span>
+              <span class="tab-club-league">${p.last_season ? `<span class="tab-temp" title="Numbers from season ${escapeHtml(p.last_season)}">${escapeHtml(p.last_season)}</span> ` : ""}<span>${escapeHtml(p.league || "")}</span></span>
             </div>
           </div>
         `;

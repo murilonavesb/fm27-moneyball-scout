@@ -625,10 +625,13 @@ def pick_latest_save(games_dir: Path = DEFAULT_GAMES_DIR) -> Path:
     return Path(saves[0]["path"])
 
 
-def season_key_for_date(game_date: Any) -> str:
+def season_key_for_date(game_date: Any, calendar_year: bool = False) -> str:
+    """Nome da pasta da temporada: "2027" onde ela cabe no ano civil (Brasil), "2027-28" onde comeca no meio do ano."""
     if game_date is None:
         return "unknown"
     year = int(game_date.year)
+    if calendar_year:
+        return str(year)
     month = int(game_date.month)
     start_year = year if month >= 7 else year - 1
     end_short = str((start_year + 1) % 100).zfill(2)
@@ -1591,6 +1594,83 @@ _COMPLETED_NATION_MIN_SAME_CLUB_ROWS = 2
 _COMPLETED_NATION_MIN_SAME_CLUB_RATIO = 0.20
 
 
+def _calendar_nations(fixtures: Iterable[Any], clubs_by_uid: Mapping[int, Any]) -> set[int]:
+    """Paises cuja temporada de clubes cabe em um ano civil, pelas datas dos jogos de liga."""
+    games: dict[tuple[int, int], Counter[tuple[int, int]]] = defaultdict(Counter)
+    for f in fixtures:
+        if not f.date or f.season_start_year is None or not f.competition_name or _CUP_COMP_RE.search(f.competition_name):
+            continue
+        home, away = clubs_by_uid.get(f.home_club_uid), clubs_by_uid.get(f.away_club_uid)
+        if home is None or away is None or home.nation_id is None or home.nation_id != away.nation_id:
+            continue
+        games[(home.nation_id, int(f.season_start_year))][(f.date.year, f.date.month)] += 1
+    votes: Counter[int] = Counter()
+    for (nation, year), months in games.items():
+        if len(months) < 4:  # poucos meses nao mostram a temporada inteira
+            continue
+        # Amistosos de dezembro contam para a temporada seguinte: basta a grande maioria cair no ano.
+        inside = sum(n for (y, _), n in months.items() if y == year) / months.total()
+        whole_year = inside >= 0.85 and min(m for y, m in months if y == year) <= 5
+        votes[nation] += months.total() if whole_year else -months.total()  # uma copa pequena pesa menos que a liga
+    return {nation for nation, n in votes.items() if n > 0}
+
+
+def _season_name(year: int, club: Any, calendar_nations: set[int]) -> str:
+    whole_year = club is not None and getattr(club, "nation_id", None) in calendar_nations
+    return str(year) if whole_year else f"{year}-{(year + 1) % 100:02d}"
+
+
+# No comeco da temporada, quem ainda tem menos que isso usa os numeros da temporada passada.
+_FRESH_MINUTES = 450
+# Depois de uns dez jogos do time, jogar pouco ja e informacao: valem os numeros atuais.
+_EARLY_CLUB_MINUTES = 900
+
+
+def _last_season_stats(
+    stats_agg: Mapping[int, Mapping[str, float | None]],
+    season_history: Iterable[Any],
+    players_by_uid: Mapping[int, Any],
+    clubs_by_uid: Mapping[int, Any],
+    season_start_year: int,
+    calendar_nations: Iterable[int] = (),
+) -> dict[int, tuple[int, str, dict[str, float | None]]]:
+    """Para quem esta em comeco de temporada: {jogador: (ano, nome da temporada, estatisticas dela)}."""
+    calendar_nations = set(calendar_nations)
+    club_max: dict[int, float] = {}
+    for uid, raw in stats_agg.items():
+        pl = players_by_uid.get(uid)
+        club = _player_effective_club_uid(pl) if pl is not None else None
+        if club is not None:
+            club_max[club] = max(club_max.get(club, 0.0), float(raw.get("minutes") or 0))
+    wanted = set()
+    for uid, pl in players_by_uid.items():
+        club = _player_effective_club_uid(pl)
+        if float((stats_agg.get(uid) or {}).get("minutes") or 0) < _FRESH_MINUTES and (
+                club is None or club_max.get(club, 0.0) < _EARLY_CLUB_MINUTES):
+            wanted.add(uid)
+    years = (season_start_year, season_start_year - 1)
+    buckets: dict[tuple[int, int], dict[str, float | None]] = {}
+    names: dict[tuple[int, int], Counter[str]] = defaultdict(Counter)
+    for hist in season_history:
+        if hist.player_uid not in wanted or getattr(hist, "season_year", None) not in years:
+            continue
+        if str(getattr(hist.kind, "value", hist.kind)) != "league" or float(getattr(hist, "minutes", None) or 0) <= 0:
+            continue
+        club = clubs_by_uid.get(hist.club_uid)
+        if _is_women_club(club) or _is_filtered_reserve_row(players_by_uid[hist.player_uid], hist, club):
+            continue
+        key = (hist.player_uid, int(hist.season_year))
+        _accumulate_stat_row(buckets.setdefault(key, {"_rating_sum": 0.0, "_rating_apps": 0.0}), hist)
+        names[key][_season_name(key[1], club, calendar_nations)] += float(hist.minutes)
+    out: dict[int, tuple[int, str, dict[str, float | None]]] = {}
+    for year in years:  # a mais recente primeiro
+        for uid in wanted:
+            bucket = buckets.get((uid, year))
+            if uid not in out and bucket and float(bucket.get("minutes") or 0) >= _FRESH_MINUTES:
+                out[uid] = (year, names[(uid, year)].most_common(1)[0][0], bucket)
+    return out
+
+
 def _aggregate_league_stats(
     season_stats: Iterable[Any],
     season_history: Iterable[Any],
@@ -1707,7 +1787,7 @@ _CAREER_HISTORY_FIELDS: tuple[str, ...] = (
 _SEARCH_FIELDS: tuple[str, ...] = (
     "uid", "name", "img_id", "club_uid", "club_img_id", "club", "league", "age", "height_cm", "nation",
     "foot", "positions", "value", "wage", "contract_end", "on_loan", "loan_parent", "minutes",
-    "apps", "starts", "goals", "assists", "avg_rating",
+    "apps", "starts", "goals", "assists", "avg_rating", "last_season",
 )
 
 
@@ -1936,12 +2016,18 @@ def _aggregate_career_history(
     *,
     comps_by_id: Mapping[int, Any] | None = None,
     hist_comp_rep: Mapping[tuple[int, int], float] | None = None,
+    calendar_nations: Iterable[int] = (),
+    finished: Iterable[int] = (),
 ) -> dict[int, list[dict[str, Any]]]:
-    """Aggregate prior-season league stats from FM27 player_season_history."""
+    """Aggregate prior-season league stats from FM27 player_season_history.
+
+    `finished` traz os jogadores cuja temporada do ano corrente ja acabou (Brasil, de janeiro a junho).
+    """
+    calendar_nations, finished = set(calendar_nations), set(finished)
     grouped: dict[tuple[int, int], dict[str, Any]] = {}
     for hist in season_history:
         yr = getattr(hist, "season_year", None)
-        if yr is None or int(yr) >= season_start_year:
+        if yr is None or int(yr) > season_start_year or (int(yr) == season_start_year and hist.player_uid not in finished):
             continue
         kind_str = str(getattr(hist.kind, "value", hist.kind))
         if kind_str != "league":
@@ -1984,7 +2070,6 @@ def _aggregate_career_history(
         if mins is None or mins <= 0:
             continue
         m = _compute_metrics(raw)
-        end_short = str((yr + 1) % 100).zfill(2)
         top_club, top_club_uid = (
             entry["club_mins"].most_common(1)[0][0] if entry["club_mins"] else ("", None)
         )
@@ -2006,7 +2091,7 @@ def _aggregate_career_history(
 
         by_uid[uid].append(
             {
-                "season": f"{yr}-{end_short}",
+                "season": _season_name(yr, clubs_by_uid.get(top_club_uid), calendar_nations),
                 "year": yr,
                 "club": top_club,
                 "club_uid": top_club_uid,
@@ -3378,7 +3463,7 @@ def _replacements(mine: Mapping[str, Any], group: str, pool: Iterable[Mapping[st
     young_floors, promises = loosen([x for x in young if str(x[2]["uid"]) not in chosen], 8, lambda x: True)
     best = max((match for _, match, _ in inside[:3]), default=0)
     show = ("uid", "name", "age", "club", "league", "minutes", "avg_rating", "goals", "assists", "wage", "value", "contract_end", "nivel",
-            "potencial", "proj_league_score", "tracking_reliable")
+            "potencial", "proj_league_score", "tracking_reliable", "last_season")
     year, month = int(today[:4]), int(today[5:7]) + 8
     until = f"{year + (month - 1) // 12}-{(month - 1) % 12 + 1:02d}-31"
 
@@ -3537,9 +3622,11 @@ def _load_save_snapshot(
         season_stats = list(career_save.player_season_stats())
         comp_rules, league_tables, fixtures_list, team_match_poss = calendar_job()
         clubs_by_uid = {c.uid: c for c in clubs_in_order}
+        calendar_nations = _calendar_nations(fixtures_list, clubs_by_uid)
         club_reps = _club_reputation_map(save_path, info, clubs_in_order)
         managed_club_obj = clubs_by_uid.get(managed.club_uid) if managed else None
         managed_nation_id = managed_club_obj.nation_id if managed_club_obj else None
+        season_key = season_key_for_date(game_date, managed_nation_id in calendar_nations)
         managed_rep = club_reps.get(managed.club_uid, 0) if managed else 0
         managed_club_img_id = (
             str(
@@ -3640,6 +3727,10 @@ def _load_save_snapshot(
             season_start_year,
             recovered_pressures,
         )
+        last_season = _last_season_stats(stats_agg, season_history, players_by_uid, clubs_by_uid, season_start_year, calendar_nations)
+        stats_year = {uid: year for uid, (year, _, _) in last_season.items()}
+        stats_season = {uid: name for uid, (_, name, _) in last_season.items()}
+        stats_agg.update({uid: raw for uid, (_, _, raw) in last_season.items()})
         cont_stats = _aggregate_split_stats(season_stats, clubs_by_uid, "continental")
         intl_stats = _aggregate_split_stats(season_stats, clubs_by_uid, "international")
         hist_club_comp, hist_comp_rep = _compute_hist_comp_context(
@@ -3651,6 +3742,8 @@ def _load_save_snapshot(
             season_start_year,
             comps_by_id=comps_by_id,
             hist_comp_rep=hist_comp_rep,
+            calendar_nations=calendar_nations,
+            finished={uid for uid, year in stats_year.items() if year == season_start_year},
         )
 
         injuries_fn = getattr(career_save, "injuries", None)
@@ -3736,6 +3829,8 @@ def _load_save_snapshot(
         "team_table_ctx": team_table_ctx,
         "players_by_uid": players_by_uid,
         "stats_agg": stats_agg,
+        "stats_year": stats_year,
+        "stats_season": stats_season,
         "cont_stats": cont_stats,
         "intl_stats": intl_stats,
         "career_history": career_history,
@@ -3831,6 +3926,7 @@ def _build_player_records(
     )
     other_proxy_cache: dict[tuple[int | None, int], tuple[float | None, str, str | None]] = {}
 
+    stats_year, stats_season = snapshot.get("stats_year") or {}, snapshot.get("stats_season") or {}
     for uid in dict.fromkeys((*stats_agg, *players_by_uid)):
         pl = players_by_uid.get(uid)
         if pl is None:
@@ -4149,13 +4245,14 @@ def _build_player_records(
         if raw_stats:
             metrics_out = _compute_metrics(raw_stats) if has_metrics else _season_totals(raw_stats)
             base_record.update(metrics_out)
+            base_record["last_season"] = stats_season.get(uid)
 
             if has_metrics:
                 mins_val = _raw_num(raw_stats, "minutes")
                 club_played = table_ctx["played"] if table_ctx else 0
                 base_record["avail_mins_pct"] = (
                     round(min(100.0, (mins_val / (club_played * 90.0)) * 100.0), 1)
-                    if (mins_val is not None and club_played and club_played > 0)
+                    if (mins_val is not None and club_played and club_played > 0 and uid not in stats_season)
                     else None
                 )
 
@@ -4202,7 +4299,7 @@ def _build_player_records(
                 # Career history summary & YoY deltas
                 prior_seasons = [
                     h for h in (career_history.get(uid) or [])
-                    if (h.get("minutes") or 0) >= MIN_MINUTES_DATASET
+                    if (h.get("minutes") or 0) >= MIN_MINUTES_DATASET and h["year"] < stats_year.get(uid, 9999)
                 ]
                 base_record["career_seasons"] = len(prior_seasons) + 1
                 prev_season = prior_seasons[-1] if prior_seasons else None
@@ -4480,6 +4577,7 @@ def _fit_league_translation_model(
             cur_cr = float(cur.get("club_rep") or 0.0)
             if (
                 tier_ok
+                and not cur.get("last_season")  # ja entrou pelo historico
                 and cur_mins is not None
                 and float(cur_mins) >= MIN_TRANSLATION_MINUTES
                 and cur_lg
@@ -5501,7 +5599,7 @@ def write_archive(save_path, save_stat, snapshot, season_dir, app_dir):
     own_rows = [
         {"grupo": group, **{k: rec.get(k) for k in (
             "uid", "name", "age", "positions", "minutes", "starts", "avg_rating", "goals", "assists",
-            "score_overall", "proj_league_score", "wage", "contract_end", "injury_risk", "nivel", "potencial")}}
+            "score_overall", "proj_league_score", "last_season", "wage", "contract_end", "injury_risk", "nivel", "potencial")}}
         for group, recs in pool_records.items() for rec in recs if rec.get("is_hull")
     ]
     notas: dict[str, dict[str, Any]] = defaultdict(dict)
@@ -5520,6 +5618,7 @@ def write_archive(save_path, save_stat, snapshot, season_dir, app_dir):
                          "natural": list(pl.natural_positions or ()), "tambem": list(pl.accomplished_positions or ()), "base": False,
                          "inicio": m.start.isoformat(), "fim": m.end.isoformat() if m.end else None, "salario": m.wage, "notas": {},
                          **{k: stars(v) for k, v in _ability(pl).items()}, **_fit_profile(pl),
+                         "last_season": snapshot["stats_season"].get(int(uid)),
                          **_season_totals(snapshot["stats_agg"].get(int(uid)) or {})})
     chegando.sort(key=lambda e: (e["chega"], e["nome"]))
     for uid, pl in snapshot["players_by_uid"].items():
@@ -5542,6 +5641,7 @@ def write_archive(save_path, save_stat, snapshot, season_dir, app_dir):
                        "lesao_grave": snapshot["own_major"].get(str(uid)),
                        **_fit_profile(pl),
                        **snapshot["own_bans"].get(str(uid), {}),
+                       "last_season": snapshot["stats_season"].get(uid),
                        **_season_totals(snapshot["stats_agg"].get(uid) or {})})
     # Meu elenco lista todo mundo, inclusive quem chegou agora e ainda nao jogou.
     por_uid = {e["uid"]: e for e in elenco}
@@ -5553,7 +5653,7 @@ def write_archive(save_path, save_stat, snapshot, season_dir, app_dir):
             pl = snapshot["players_by_uid"][int(e["uid"])]
             fim = pl.contract.end if pl.contract else None
             own_rows.append({"grupo": next(iter(_player_groups(tuple(e["natural"][:1]))), None), "uid": e["uid"], "name": e["nome"],
-                             "age": e["idade"], "positions": ";".join(e["natural"]), "minutes": e.get("minutes") or 0,
+                             "age": e["idade"], "positions": ";".join(e["natural"]), "minutes": e.get("minutes") or 0, "last_season": e.get("last_season"),
                              "avg_rating": e.get("avg_rating"), "goals": e.get("goals"), "assists": e.get("assists"),
                              "score_overall": None, "wage": e["salario"], "contract_end": fim.isoformat() if fim else None})
     for r in own_rows:
@@ -5565,7 +5665,7 @@ def write_archive(save_path, save_stat, snapshot, season_dir, app_dir):
         grupo = next(iter(_player_groups(tuple(e["natural"][:1]))), None)
         nota = notas_deles.get((grupo, e["uid"]))
         own_rows.append({"grupo": grupo, "uid": e["uid"], "name": e["nome"], "age": e["idade"], "positions": ";".join(e["natural"]),
-                         "minutes": e.get("minutes") or 0, "avg_rating": e.get("avg_rating"), "goals": e.get("goals"), "assists": e.get("assists"),
+                         "minutes": e.get("minutes") or 0, "last_season": e.get("last_season"), "avg_rating": e.get("avg_rating"), "goals": e.get("goals"), "assists": e.get("assists"),
                          "score_overall": nota, "wage": e["salario"], "contract_end": e["fim"], "base": False, "chegou": None,
                          "chega": e["chega"], "nivel": e.get("nivel"), "potencial": e.get("potencial")})
     saindo = [{"nome": e["nome"], "natural": e["natural"], "clube": mudam[e["uid"]].club_name, "data": mudam[e["uid"]].start.isoformat()}

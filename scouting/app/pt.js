@@ -274,6 +274,7 @@ Status=Situação
 Any Status=Qualquer situação
 Expiring Soon=Contrato acabando
 On Loan=Emprestado
+Last season=Temporada passada
 Not On Loan=Não emprestado
 Free Agent=Sem clube
 Release Clause=Multa rescisória
